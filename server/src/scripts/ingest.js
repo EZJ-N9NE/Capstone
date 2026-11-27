@@ -131,6 +131,9 @@ async function deletePastEvents() {
 }
 
 async function main() {
+  if (!process.env.SEATGEEK_CLIENT_ID) {
+    throw new Error('SEATGEEK_CLIENT_ID is not set. Add it to server/.env locally, or to the service\'s Environment settings on Render.');
+  }
   const { areas, days } = parseArgs(process.argv.slice(2));
   const from = new Date();
   const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
