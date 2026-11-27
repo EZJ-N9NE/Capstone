@@ -4,6 +4,7 @@ import ResultsList from './components/ResultsList.jsx';
 import EventDetails from './components/EventDetails.jsx';
 import EventMap from './components/EventMap.jsx';
 import { useEvents } from './hooks/useEvents.js';
+import { AuthButton } from './auth.jsx';
 
 const DEFAULT_LOCATION = { lat: 40.7608, lng: -111.891, name: 'Salt Lake City, UT' };
 
@@ -46,6 +47,7 @@ export default function App() {
       <header className="app-header">
         <h1>HappnHub</h1>
         <span className="tagline">Find what's happening near you</span>
+        <AuthButton />
       </header>
       <main className="layout">
         <aside className="sidebar">

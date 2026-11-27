@@ -59,3 +59,14 @@ CREATE TABLE IF NOT EXISTS event_categories (
 );
 
 CREATE INDEX IF NOT EXISTS event_categories_category_idx ON event_categories (category_id);
+
+-- Users sign in with Auth0; auth0_sub is Auth0's stable user id (e.g. "google-oauth2|1234").
+CREATE TABLE IF NOT EXISTS users (
+  id           SERIAL PRIMARY KEY,
+  auth0_sub    TEXT NOT NULL UNIQUE,
+  email        TEXT,
+  name         TEXT,
+  picture_url  TEXT,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

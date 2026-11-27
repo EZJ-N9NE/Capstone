@@ -105,3 +105,12 @@ button.secondary { background: var(--panel); color: var(--text); border-color: v
   .sidebar { width: 100%; border-right: 0; border-top: 1px solid var(--border); max-height: 55vh; }
   .map { min-height: 45vh; }
 }
+
+/* Sign-in */
+.auth { margin-left: auto; display: flex; align-items: center; gap: 10px; align-self: center; }
+.avatar { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+.auth-name { font-size: 0.9rem; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.auth-error { font-size: 0.8rem; color: var(--danger); }
+@media (max-width: 760px) {
+  .tagline, .auth-name { display: none; }
+}

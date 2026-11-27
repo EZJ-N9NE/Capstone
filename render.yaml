@@ -30,6 +30,10 @@ services:
         sync: false
       - key: MAPBOX_TOKEN
         sync: false
+      - key: AUTH0_DOMAIN
+        value: dev-g04rr3btg02uz3dp.us.auth0.com
+      - key: AUTH0_AUDIENCE
+        value: https://happnhub-api
 
   # Daily SeatGeek ingest for every city in server/src/scripts/cities.js (~15-20 min per run).
   # Cron jobs are billed per minute of run time on Render (no free plan).
@@ -60,6 +64,13 @@ services:
     envVars:
       - key: VITE_MAPBOX_TOKEN
         sync: false
+      # Auth0 SPA settings (public values, baked into the build)
+      - key: VITE_AUTH0_DOMAIN
+        value: dev-g04rr3btg02uz3dp.us.auth0.com
+      - key: VITE_AUTH0_CLIENT_ID
+        value: 73FE9fJim2ShmHhjsvZrRaKRdTLhS1lv
+      - key: VITE_AUTH0_AUDIENCE
+        value: https://happnhub-api
     routes:
       # Forward API calls to the Express service so the client can keep using /api/...
       # If Render gives the API a different URL (e.g. happnhub-api-xxxx.onrender.com), update this.

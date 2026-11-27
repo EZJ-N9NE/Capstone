@@ -3,6 +3,7 @@ import cors from 'cors';
 import eventsRouter from './routes/events.js';
 import categoriesRouter from './routes/categories.js';
 import geocodeRouter from './routes/geocode.js';
+import meRouter from './routes/me.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 export function createApp() {
@@ -18,6 +19,7 @@ export function createApp() {
   app.use('/api/events', eventsRouter);
   app.use('/api/categories', categoriesRouter);
   app.use('/api/geocode', geocodeRouter);
+  app.use('/api/me', meRouter);
 
   app.use(notFound);
   app.use(errorHandler);
