@@ -1,8 +1,8 @@
 INSERT INTO categories (name, external_id) VALUES
-   ('Music', 'KZFzniwnSyZfZ7v7nJ'),
-   ('Sports', 'KZFzniwnSyZfZ7v7nE'),
-   ('Arts & Theatre', 'KZFzniwnSyZfZ7v7na'),
-   ('Family', 'KZFzniwnSyZfZ7v7n1')
+   ('Music', 'seed-c1'),
+   ('Sports', 'seed-c2'),
+   ('Theater', 'seed-c3'),
+   ('Family', 'seed-c4')
 ON CONFLICT (name) DO NOTHING;
 
 INSERT INTO venues (external_id, name, address, city, state, postal_code, location) VALUES
@@ -26,7 +26,7 @@ SELECT e.external_id, e.name, e.description, e.url, now() + e.offset_days * inte
 FROM (VALUES
    ('seed-e1', 'Utah Jazz vs. Denver Nuggets', 'NBA regular season basketball game.', NULL, 3, 35.00, 250.00, 'seed-v1', 'Sports'),
    ('seed-e2', 'Indie Rock Night', 'Three local indie rock bands in an intimate all-ages venue.', NULL, 5, 15.00, 15.00, 'seed-v4', 'Music'),
-   ('seed-e3', 'Hamilton', 'The award-winning musical about Alexander Hamilton.', NULL, 10, 89.00, 349.00, 'seed-v2', 'Arts & Theatre'),
+   ('seed-e3', 'Hamilton', 'The award-winning musical about Alexander Hamilton.', NULL, 10, 89.00, 349.00, 'seed-v2', 'Theater'),
    ('seed-e4', 'Utes Football Home Game', 'University of Utah college football.', NULL, 7, 40.00, 180.00, 'seed-v3', 'Sports'),
    ('seed-e5', 'Dinosaur Museum Family Day', 'Hands-on dinosaur exhibits and activities for kids.', NULL, 2, 0.00, 25.00, 'seed-v5', 'Family'),
    ('seed-e6', 'Symphony Pops Concert', 'An evening of movie music performed live.', NULL, 14, 30.00, 95.00, 'seed-v2', 'Music')

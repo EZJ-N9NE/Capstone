@@ -1,10 +1,10 @@
 const BASE_URL = 'https://api.seatgeek.com/2';
 
-// External IDs are prefixed so SeatGeek rows can never collide with Ticketmaster rows.
+// External IDs are prefixed so SeatGeek rows can't collide with rows from any other source.
 const PREFIX = 'sg:';
 
 // Fetches one page of events from the SeatGeek Platform API.
-// `page` is 0-based to match the Ticketmaster service; SeatGeek itself is 1-based.
+// `page` is 0-based for the caller; SeatGeek itself is 1-based.
 export async function fetchEventsPage({ lat, lng, radiusKm = 50, page = 0, size = 100, clientId }) {
   const key = clientId || process.env.SEATGEEK_CLIENT_ID;
   if (!key) throw new Error('SEATGEEK_CLIENT_ID is not set');
@@ -49,7 +49,7 @@ function pickImage(performers = []) {
   return p?.images?.huge || p?.image || null;
 }
 
-// Converts a raw SeatGeek event into the same shape the Ticketmaster service produces.
+// Converts a raw SeatGeek event into the shape the ingest script stores.
 // Returns null for events without a usable venue location.
 export function normalizeEvent(raw) {
   const venue = raw.venue;

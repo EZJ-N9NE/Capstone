@@ -1,18 +1,14 @@
-// Pulls events from SeatGeek or Ticketmaster around a point and upserts them into PostgreSQL.
-// Usage: npm run ingest -- --lat 40.7608 --lng -111.8910 --radius 50 --pages 5 [--source seatgeek|ticketmaster]
+// Pulls events from SeatGeek around a point and upserts them into PostgreSQL.
+// Usage: npm run ingest -- --lat 40.7608 --lng -111.8910 --radius 50 --pages 5
 import 'dotenv/config';
 import { pool } from '../db.js';
-import * as seatgeek from '../services/seatgeek.js';
-import * as ticketmaster from '../services/ticketmaster.js';
-
-const SOURCES = { seatgeek, ticketmaster };
+import { fetchEventsPage } from '../services/seatgeek.js';
 
 function parseArgs(argv) {
-  const args = { lat: 40.7608, lng: -111.891, radius: 50, pages: 5, source: 'seatgeek' };
+  const args = { lat: 40.7608, lng: -111.891, radius: 50, pages: 5 };
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i]?.replace(/^--/, '');
-    if (!(key in args)) continue;
-    args[key] = key === 'source' ? String(argv[i + 1]).toLowerCase() : Number(argv[i + 1]);
+    if (key in args) args[key] = Number(argv[i + 1]);
   }
   return args;
 }
@@ -57,14 +53,12 @@ async function upsertEvent(client, e, venueId, categoryId) {
 }
 
 async function main() {
-  const { lat, lng, radius, pages, source } = parseArgs(process.argv.slice(2));
-  const provider = SOURCES[source];
-  if (!provider) throw new Error(`Unknown --source "${source}" (use: ${Object.keys(SOURCES).join(', ')})`);
-  console.log(`Ingesting ${source} events within ${radius} km of (${lat}, ${lng}), up to ${pages} pages...`);
+  const { lat, lng, radius, pages } = parseArgs(process.argv.slice(2));
+  console.log(`Ingesting SeatGeek events within ${radius} km of (${lat}, ${lng}), up to ${pages} pages...`);
 
   let saved = 0;
   for (let page = 0; page < pages; page++) {
-    const { events, totalPages } = await provider.fetchEventsPage({ lat, lng, radiusKm: radius, page });
+    const { events, totalPages } = await fetchEventsPage({ lat, lng, radiusKm: radius, page });
     const client = await pool.connect();
     try {
       await client.query('BEGIN');

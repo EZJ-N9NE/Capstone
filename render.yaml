@@ -28,8 +28,6 @@ services:
           property: connectionString
       - key: SEATGEEK_CLIENT_ID
         sync: false
-      - key: TICKETMASTER_API_KEY
-        sync: false # you'll be prompted for this in the dashboard
       - key: MAPBOX_TOKEN
         sync: false
 
