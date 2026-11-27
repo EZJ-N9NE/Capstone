@@ -57,5 +57,25 @@ npm test    # requires the database to be running
 | GET | `/api/events/:id` | Single event |
 | GET | `/api/categories` | Categories that have events, with event counts. `parentId` is null for groups (Music, Sports, ...) and set for subcategories (Rock, Basketball, ...). Events can have several categories. |
 | GET | `/api/geocode?q=` | Place name → coordinates (Mapbox) |
+| GET | `/api/events/:id/ics` | One event as a downloadable `.ics` calendar file |
+| GET | `/api/me` | 🔒 Signed-in user's profile (creates the user on first call) |
+| GET | `/api/me/favorites` | 🔒 Saved events, soonest first |
+| PUT / DELETE | `/api/me/favorites/:eventId` | 🔒 Save / unsave an event (idempotent) |
+| GET | `/api/me/recommendations` | 🔒 "For You" events: `lat`, `lng`, `radius`, `limit`. Ranked by the categories and venues of saved events, then proximity, how soon, and popularity; popular nearby events for users with no saves |
+| GET | `/api/me/calendar` | 🔒 The user's private calendar-feed URL (created on first call) |
+| POST | `/api/me/calendar/reset` | 🔒 Replace the feed URL; the old one stops working |
+| GET | `/api/calendar/:token.ics` | Subscribable feed of a user's saved events (the token is the secret) |
+
+🔒 = needs `Authorization: Bearer <Auth0 access token>`.
+
+## Sign-in (Auth0)
+
+The client uses an Auth0 **Single Page Application** and the server verifies access tokens for an Auth0 **API**
+(identifier `https://happnhub-api`). Set `VITE_AUTH0_DOMAIN`, `VITE_AUTH0_CLIENT_ID`, `VITE_AUTH0_AUDIENCE` in
+`client/.env` and `AUTH0_DOMAIN`, `AUTH0_AUDIENCE` in `server/.env`. In the Auth0 dashboard:
+
+- Application → Allowed Callback / Logout URLs and Web Origins: `http://localhost:5173` and the deployed site URL
+- API → Application Access: allow user access for the HappnHub application, and turn on **Allow Offline Access**
+  (refresh tokens keep users signed in across reloads)
 
 Responses are `{ data, meta }` on success and `{ error: { message } }` on failure.

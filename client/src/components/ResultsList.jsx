@@ -1,19 +1,31 @@
 import { formatDate } from '../format.js';
+import FavoriteButton from './FavoriteButton.jsx';
 
-export default function ResultsList({ events, meta, loading, error, selectedId, onSelect }) {
-  if (error) return <p className="status error">Could not load events: {error}</p>;
+export default function ResultsList({
+  events,
+  meta,
+  loading,
+  error,
+  selectedId,
+  onSelect,
+  emptyText = 'No events match your search. Try a wider radius.',
+  countSuffix = 'found',
+  errorPrefix = 'Could not load events',
+}) {
+  if (error) return <p className="status error">{errorPrefix}: {error}</p>;
   if (loading && !events.length) return <p className="status">Loading events...</p>;
-  if (!events.length) return <p className="status">No events match your search. Try a wider radius.</p>;
+  if (!events.length) return <p className="status">{emptyText}</p>;
 
+  const total = meta?.total ?? events.length;
   return (
     <section className="results" aria-label="Results">
       <p className="status">
-        {meta?.total ?? events.length} event{(meta?.total ?? events.length) === 1 ? '' : 's'} found
+        {total} event{total === 1 ? '' : 's'} {countSuffix}
         {loading && ' · updating...'}
       </p>
       <ul>
         {events.map((event) => (
-          <li key={event.id}>
+          <li key={event.id} className="result-item">
             <button
               type="button"
               className={`result ${event.id === selectedId ? 'selected' : ''}`}
@@ -24,6 +36,7 @@ export default function ResultsList({ events, meta, loading, error, selectedId, 
                 {formatDate(event.startsAt)}
                 {event.venue && ` · ${event.venue.name}`}
               </span>
+              {event.reason && <span className="reason">{event.reason}</span>}
               <span className="result-tags">
                 {event.categories?.map((c) => (
                   <span key={c.id} className="tag">{c.name}</span>
@@ -31,6 +44,7 @@ export default function ResultsList({ events, meta, loading, error, selectedId, 
                 {event.distanceKm != null && <span className="distance">{event.distanceKm} km</span>}
               </span>
             </button>
+            <FavoriteButton event={event} />
           </li>
         ))}
       </ul>

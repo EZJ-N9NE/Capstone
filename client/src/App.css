@@ -114,3 +114,48 @@ button.secondary { background: var(--panel); color: var(--text); border-color: v
 @media (max-width: 760px) {
   .tagline, .auth-name { display: none; }
 }
+
+/* Tabs */
+.tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.tab {
+  flex: 1; border: 0; border-radius: 0; background: var(--panel); color: var(--muted);
+  border-bottom: 2px solid transparent; padding: 10px 8px; font-weight: 600;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.tab-count {
+  font-size: 0.7rem; min-width: 18px; padding: 1px 6px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent);
+}
+.tab-hint { padding: 12px 16px 0; }
+.signin-prompt { padding: 8px 16px 16px; display: grid; gap: 8px; justify-items: start; }
+.signin-prompt .status { padding: 0; }
+
+/* Favorites */
+.result-item { position: relative; }
+.result-item .result { padding-right: 48px; }
+.favorite {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px;
+  background: var(--panel); color: var(--muted); border-color: transparent; line-height: 0;
+}
+.result-item .favorite { position: absolute; top: 8px; right: 8px; }
+.favorite:hover { color: var(--danger); }
+.favorite.saved { color: var(--danger); }
+.favorite.with-label { line-height: normal; padding: 9px 14px; border-color: var(--border); }
+.reason { font-size: 0.8rem; color: var(--accent); font-weight: 500; }
+
+/* Calendar */
+.detail-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.add-to-calendar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: baseline; margin-top: 12px; font-size: 0.9rem; }
+.add-to-calendar a { color: var(--accent); }
+.calendar-feed { padding: 12px 16px 0; }
+.calendar-feed > button { width: 100%; }
+.calendar-feed-body { display: grid; gap: 8px; margin-top: 10px; }
+.calendar-feed-body .add-to-calendar { margin-top: 0; }
+.calendar-feed-body .status { padding: 0; }
+.feed-url { display: flex; gap: 6px; }
+.feed-url input { flex: 1; min-width: 0; font-size: 0.8rem; }
+button.link {
+  padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; font-size: inherit;
+}

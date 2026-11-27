@@ -1,4 +1,6 @@
 import { formatDate, formatPrice } from '../format.js';
+import FavoriteButton from './FavoriteButton.jsx';
+import AddToCalendar from './AddToCalendar.jsx';
 
 export default function EventDetails({ event, onClose }) {
   if (!event) return null;
@@ -46,11 +48,15 @@ export default function EventDetails({ event, onClose }) {
         )}
       </dl>
       {event.description && <p>{event.description}</p>}
-      {event.url && (
-        <a className="button" href={event.url} target="_blank" rel="noreferrer">
-          Get tickets
-        </a>
-      )}
+      <div className="detail-actions">
+        {event.url && (
+          <a className="button" href={event.url} target="_blank" rel="noreferrer">
+            Get tickets
+          </a>
+        )}
+        <FavoriteButton event={event} withLabel />
+      </div>
+      <AddToCalendar event={event} />
     </article>
   );
 }

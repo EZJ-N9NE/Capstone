@@ -70,3 +70,16 @@ CREATE TABLE IF NOT EXISTS users (
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
   last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Secret used in each user's subscribable calendar feed URL (/api/calendar/<token>.ics).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS calendar_token TEXT UNIQUE;
+
+-- Events a user has saved. Rows go away with the event when ingest deletes past events.
+CREATE TABLE IF NOT EXISTS user_favorites (
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, event_id)
+);
+
+CREATE INDEX IF NOT EXISTS user_favorites_event_idx ON user_favorites (event_id);

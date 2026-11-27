@@ -1,7 +1,7 @@
 import { query } from '../db.js';
 import { HttpError } from '../middleware/errorHandler.js';
 
-const EVENT_COLUMNS = `
+export const EVENT_COLUMNS = `
   e.id, e.name, e.description, e.url, e.image_url, e.starts_at,
   e.price_min, e.price_max, e.currency,
   COALESCE((
@@ -15,7 +15,7 @@ const EVENT_COLUMNS = `
   ST_Y(v.location::geometry) AS lat
 `;
 
-function toEvent(row) {
+export function toEvent(row) {
   return {
     id: row.id,
     name: row.name,
