@@ -1,16 +1,43 @@
-// Pulls events from SeatGeek around a point and upserts them into PostgreSQL.
-// Usage: npm run ingest -- --lat 40.7608 --lng -111.8910 --radius 50 --pages 5
+// Pulls upcoming SeatGeek events for a set of metro areas, upserts them into PostgreSQL,
+// then deletes events that have already happened.
+//
+// Usage:
+//   npm run ingest                                  # every city in cities.js
+//   npm run ingest -- --cities slc,abq              # just these cities
+//   npm run ingest -- --lat 40.76 --lng -111.89 --radius 50   # one custom point
+//   npm run ingest -- --days 90                     # only events in the next 90 days (default 365)
 import 'dotenv/config';
 import { pool } from '../db.js';
-import { fetchEventsPage } from '../services/seatgeek.js';
+import { fetchEventsPage, MAX_PAGE_SIZE, MAX_RESULTS_PER_QUERY } from '../services/seatgeek.js';
+import { CITIES } from './cities.js';
+
+const REQUEST_DELAY_MS = 250; // be polite to the SeatGeek API
+const MIN_WINDOW_MS = 60 * 60 * 1000; // never split a date window below one hour
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const args = { lat: 40.7608, lng: -111.891, radius: 50, pages: 5 };
-  for (let i = 0; i < argv.length; i += 2) {
-    const key = argv[i]?.replace(/^--/, '');
-    if (key in args) args[key] = Number(argv[i + 1]);
+  const raw = {};
+  for (let i = 0; i < argv.length; i += 2) raw[argv[i]?.replace(/^--/, '')] = argv[i + 1];
+
+  const days = Number(raw.days ?? 365);
+  if (raw.lat != null || raw.lng != null) {
+    const lat = Number(raw.lat);
+    const lng = Number(raw.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('--lat and --lng must both be numbers');
+    return {
+      days,
+      areas: [{ slug: 'custom', name: `(${lat}, ${lng})`, lat, lng, radiusKm: Number(raw.radius ?? 50) }],
+    };
   }
-  return args;
+
+  const wanted = (raw.cities ?? 'all').toLowerCase();
+  if (wanted === 'all') return { days, areas: CITIES };
+  const slugs = wanted.split(',').map((s) => s.trim()).filter(Boolean);
+  const unknown = slugs.filter((s) => !CITIES.some((c) => c.slug === s));
+  if (unknown.length) {
+    throw new Error(`Unknown city: ${unknown.join(', ')}. Known: ${CITIES.map((c) => c.slug).join(', ')}`);
+  }
+  return { days, areas: CITIES.filter((c) => slugs.includes(c.slug)) };
 }
 
 async function upsertCategory(client, category) {
@@ -52,35 +79,81 @@ async function upsertEvent(client, e, venueId, categoryId) {
   );
 }
 
-async function main() {
-  const { lat, lng, radius, pages } = parseArgs(process.argv.slice(2));
-  console.log(`Ingesting SeatGeek events within ${radius} km of (${lat}, ${lng}), up to ${pages} pages...`);
-
-  let saved = 0;
-  for (let page = 0; page < pages; page++) {
-    const { events, totalPages } = await fetchEventsPage({ lat, lng, radiusKm: radius, page });
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      for (const e of events) {
-        const categoryId = await upsertCategory(client, e.category);
-        const venueId = await upsertVenue(client, e.venue);
-        await upsertEvent(client, e, venueId, categoryId);
-      }
-      await client.query('COMMIT');
-      saved += events.length;
-    } catch (err) {
-      await client.query('ROLLBACK');
-      throw err;
-    } finally {
-      client.release();
+async function saveEvents(events) {
+  if (!events.length) return 0;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    for (const e of events) {
+      const categoryId = await upsertCategory(client, e.category);
+      const venueId = await upsertVenue(client, e.venue);
+      await upsertEvent(client, e, venueId, categoryId);
     }
-    console.log(`  page ${page + 1}/${Math.min(pages, totalPages)}: ${events.length} events`);
-    if (page + 1 >= totalPages) break;
-    await new Promise((r) => setTimeout(r, 250)); // stay well under provider rate limits
+    await client.query('COMMIT');
+    return events.length;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+// Ingests every event in [from, to) for one area. If SeatGeek reports more events than a
+// single query can page through, the window is split in half and each half is ingested.
+async function ingestWindow(area, from, to) {
+  const query = { lat: area.lat, lng: area.lng, radiusKm: area.radiusKm, from, to };
+  const first = await fetchEventsPage({ ...query, page: 0 });
+  await sleep(REQUEST_DELAY_MS);
+
+  if (first.total > MAX_RESULTS_PER_QUERY && to - from > MIN_WINDOW_MS) {
+    const mid = new Date(from.getTime() + (to - from) / 2);
+    return (await ingestWindow(area, from, mid)) + (await ingestWindow(area, mid, to));
   }
 
-  console.log(`Done. Upserted ${saved} events.`);
+  let saved = await saveEvents(first.events);
+  const lastPage = Math.min(first.totalPages, MAX_RESULTS_PER_QUERY / MAX_PAGE_SIZE);
+  for (let page = 1; page < lastPage; page++) {
+    const { events } = await fetchEventsPage({ ...query, page });
+    saved += await saveEvents(events);
+    await sleep(REQUEST_DELAY_MS);
+  }
+  return saved;
+}
+
+// Removes events that ended more than a day ago, and venues left with no events.
+async function deletePastEvents() {
+  const events = await pool.query(`DELETE FROM events WHERE starts_at < now() - interval '1 day'`);
+  const venues = await pool.query(
+    `DELETE FROM venues v WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.venue_id = v.id)`,
+  );
+  return { events: events.rowCount, venues: venues.rowCount };
+}
+
+async function main() {
+  const { areas, days } = parseArgs(process.argv.slice(2));
+  const from = new Date();
+  const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+  console.log(`Ingesting SeatGeek events for ${areas.length} area(s), next ${days} days...`);
+
+  let total = 0;
+  const failed = [];
+  for (const area of areas) {
+    const started = Date.now();
+    try {
+      const saved = await ingestWindow(area, from, to);
+      total += saved;
+      console.log(`  ${area.name}: ${saved} events (${((Date.now() - started) / 1000).toFixed(0)}s)`);
+    } catch (err) {
+      failed.push(area.slug);
+      console.error(`  ${area.name}: FAILED - ${err.message}`);
+    }
+  }
+
+  const removed = await deletePastEvents();
+  console.log(`Removed ${removed.events} past events and ${removed.venues} unused venues.`);
+  console.log(`Done. Upserted ${total} events.${failed.length ? ` Failed: ${failed.join(', ')}` : ''}`);
+  if (failed.length) process.exitCode = 1;
 }
 
 main()

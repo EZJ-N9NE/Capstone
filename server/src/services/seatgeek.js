@@ -3,9 +3,23 @@ const BASE_URL = 'https://api.seatgeek.com/2';
 // External IDs are prefixed so SeatGeek rows can't collide with rows from any other source.
 const PREFIX = 'sg:';
 
+// SeatGeek returns at most 100 events per page and at most 100 pages per query,
+// so a single query can never see more than 10,000 events. Callers that need more
+// should split the query into smaller date windows (see `from` / `to`).
+export const MAX_PAGE_SIZE = 100;
+export const MAX_RESULTS_PER_QUERY = 10_000;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// SeatGeek expects naive UTC timestamps like 2026-11-27T00:00:00.
+const toSgTime = (d) => d.toISOString().slice(0, 19);
+
 // Fetches one page of events from the SeatGeek Platform API.
 // `page` is 0-based for the caller; SeatGeek itself is 1-based.
-export async function fetchEventsPage({ lat, lng, radiusKm = 50, page = 0, size = 100, clientId }) {
+// `from` (inclusive) and `to` (exclusive) are optional Date bounds on the start time.
+export async function fetchEventsPage({
+  lat, lng, radiusKm = 50, page = 0, size = MAX_PAGE_SIZE, from, to, clientId,
+}) {
   const key = clientId || process.env.SEATGEEK_CLIENT_ID;
   if (!key) throw new Error('SEATGEEK_CLIENT_ID is not set');
 
@@ -14,22 +28,32 @@ export async function fetchEventsPage({ lat, lng, radiusKm = 50, page = 0, size 
   url.searchParams.set('lat', String(lat));
   url.searchParams.set('lon', String(lng));
   url.searchParams.set('range', `${Math.round(radiusKm)}km`);
-  url.searchParams.set('per_page', String(size));
+  url.searchParams.set('per_page', String(Math.min(size, MAX_PAGE_SIZE)));
   url.searchParams.set('page', String(page + 1));
   url.searchParams.set('sort', 'datetime_utc.asc');
+  if (from) url.searchParams.set('datetime_utc.gte', toSgTime(from));
+  if (to) url.searchParams.set('datetime_utc.lt', toSgTime(to));
 
-  const res = await fetch(url);
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`SeatGeek request failed (${res.status}): ${body.slice(0, 200)}`);
+  // Retry rate limits and transient server errors with backoff.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url);
+    if (res.ok) {
+      const body = await res.json();
+      const total = body.meta?.total ?? 0;
+      const perPage = body.meta?.per_page || size;
+      return {
+        events: (body.events || []).map(normalizeEvent).filter(Boolean),
+        total,
+        totalPages: Math.ceil(total / perPage),
+      };
+    }
+    const retryable = res.status === 429 || res.status >= 500;
+    if (!retryable || attempt >= 4) {
+      const body = await res.text();
+      throw new Error(`SeatGeek request failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+    await sleep(1000 * 2 ** attempt);
   }
-  const body = await res.json();
-  const total = body.meta?.total ?? 0;
-  const perPage = body.meta?.per_page || size;
-  return {
-    events: (body.events || []).map(normalizeEvent).filter(Boolean),
-    totalPages: Math.ceil(total / perPage),
-  };
 }
 
 function titleCase(s) {

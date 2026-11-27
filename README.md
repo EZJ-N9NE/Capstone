@@ -28,10 +28,18 @@ npm run dev                 # http://localhost:5173
 
 ## Loading real events
 
+Events come from SeatGeek for the metro areas listed in `server/src/scripts/cities.js`
+(SLC, Albuquerque, and ~30 major US cities). Each run also deletes events that have already happened.
+
 ```sh
 cd server
-npm run ingest -- --lat 40.7608 --lng -111.8910 --radius 50 --pages 5
+npm run ingest                          # all cities (~90k events, ~15-20 min)
+npm run ingest -- --cities slc,abq      # specific cities by slug
+npm run ingest -- --lat 40.76 --lng -111.89 --radius 50   # one custom point
+npm run ingest -- --days 90             # only the next 90 days (default 365)
 ```
+
+In production, the `happnhub-ingest` cron job in `render.yaml` runs this daily.
 
 ## Tests
 
