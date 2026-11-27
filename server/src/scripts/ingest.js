@@ -44,7 +44,7 @@ async function upsertCategory(client, category) {
   if (!category) return null;
   const { rows } = await client.query(
     `INSERT INTO categories (name, external_id) VALUES ($1, $2)
-      ON CONFLICT (name) DO UPDATE SET external_id = COALESCE(categories.external_id, EXCLUDED.external_id)
+      ON CONFLICT (name) DO UPDATE SET external_id = EXCLUDED.external_id
       RETURNING id`,
     [category.name, category.externalId],
   );
@@ -121,13 +121,16 @@ async function ingestWindow(area, from, to) {
   return saved;
 }
 
-// Removes events that ended more than a day ago, and venues left with no events.
+// Removes events that ended more than a day ago, and venues/categories left with no events.
 async function deletePastEvents() {
   const events = await pool.query(`DELETE FROM events WHERE starts_at < now() - interval '1 day'`);
   const venues = await pool.query(
     `DELETE FROM venues v WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.venue_id = v.id)`,
   );
-  return { events: events.rowCount, venues: venues.rowCount };
+  const categories = await pool.query(
+    `DELETE FROM categories c WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.category_id = c.id)`,
+  );
+  return { events: events.rowCount, venues: venues.rowCount, categories: categories.rowCount };
 }
 
 async function main() {
@@ -154,7 +157,7 @@ async function main() {
   }
 
   const removed = await deletePastEvents();
-  console.log(`Removed ${removed.events} past events and ${removed.venues} unused venues.`);
+  console.log(`Removed ${removed.events} past events, ${removed.venues} unused venues and ${removed.categories} unused categories.`);
   console.log(`Done. Upserted ${total} events.${failed.length ? ` Failed: ${failed.join(', ')}` : ''}`);
   if (failed.length) process.exitCode = 1;
 }

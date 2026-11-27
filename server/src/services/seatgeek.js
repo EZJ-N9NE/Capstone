@@ -56,16 +56,78 @@ export async function fetchEventsPage({
   }
 }
 
-function titleCase(s) {
-  return s.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+// SeatGeek's top-level taxonomy only has three values (concert, theater, sports), which
+// lumps almost everything together. Instead we map each event to one of our own categories
+// using its `type`, its sport taxonomy, and (for concerts) the primary performer's genre.
+
+// Performer genre slug -> music category.
+const GENRE_CATEGORIES = {
+  rock: 'Rock', 'hard-rock': 'Rock', 'classic-rock': 'Rock', alternative: 'Rock',
+  indie: 'Rock', punk: 'Rock', metal: 'Rock', emo: 'Rock', grunge: 'Rock',
+  pop: 'Pop',
+  'hip-hop': 'Hip-Hop & R&B', rap: 'Hip-Hop & R&B', rnb: 'Hip-Hop & R&B',
+  soul: 'Hip-Hop & R&B', funk: 'Hip-Hop & R&B',
+  electronic: 'Electronic & Dance', techno: 'Electronic & Dance', house: 'Electronic & Dance',
+  edm: 'Electronic & Dance', dubstep: 'Electronic & Dance', trance: 'Electronic & Dance',
+  country: 'Country & Folk', folk: 'Country & Folk', bluegrass: 'Country & Folk',
+  jazz: 'Jazz & Blues', blues: 'Jazz & Blues',
+  latin: 'Latin', reggaeton: 'Latin', reggae: 'Latin',
+};
+
+// Event type (or any taxonomy name on the event) -> category, checked before the fallbacks.
+const TYPE_CATEGORIES = {
+  music_festival: 'Festivals',
+  broadway: 'Broadway & Musicals', broadway_tickets_national: 'Broadway & Musicals',
+  comedy: 'Comedy',
+  dance: 'Dance', dance_performance_tour: 'Dance',
+  classical: 'Classical & Opera', orchestral: 'Classical & Opera',
+  opera: 'Classical & Opera', vocal: 'Classical & Opera',
+  family: 'Family', circus: 'Family', cirque_du_soleil: 'Family', disney_on_ice: 'Family',
+  film: 'Film', entertainment: 'Shows & Entertainment',
+  monster_truck: 'Motorsports',
+};
+
+// Second-level sports taxonomy -> category.
+const SPORT_CATEGORIES = {
+  basketball: 'Basketball', hockey: 'Hockey', football: 'Football', baseball: 'Baseball',
+  soccer: 'Soccer', volleyball: 'Volleyball', golf: 'Golf', tennis: 'Tennis',
+  fighting: 'Combat Sports', auto_racing: 'Motorsports', animal_sports: 'Rodeo & Horse Racing',
+};
+
+const TOP_LEVEL_FALLBACKS = { concert: 'Live Music', theater: 'Theater', sports: 'Sports' };
+
+function primaryGenre(performers = []) {
+  for (const p of [...performers].sort((a, b) => Number(!!b.primary) - Number(!!a.primary))) {
+    const g = p.genres?.find((x) => x.primary) || p.genres?.[0];
+    if (g?.slug) return g.slug;
+  }
+  return null;
 }
 
-// Picks a broad, human-readable category (e.g. "Concert", "Sports", "Theater").
+export function categorize(raw) {
+  const taxonomies = raw.taxonomies || [];
+  const names = [raw.type, ...taxonomies.map((t) => t.name)].filter(Boolean);
+
+  for (const n of names) if (TYPE_CATEGORIES[n]) return TYPE_CATEGORIES[n];
+
+  const topTax = taxonomies.find((t) => t.parent_id == null);
+  const top = topTax?.name || (raw.type === 'concert' ? 'concert' : null);
+
+  if (top === 'concert') {
+    return GENRE_CATEGORIES[primaryGenre(raw.performers)] || TOP_LEVEL_FALLBACKS.concert;
+  }
+  if (top === 'sports') {
+    const sport = taxonomies.find((t) => t.parent_id === topTax.id);
+    return SPORT_CATEGORIES[sport?.name] || TOP_LEVEL_FALLBACKS.sports;
+  }
+  return TOP_LEVEL_FALLBACKS[top] || (raw.type ? 'Other' : null);
+}
+
+const slugify = (s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 function pickCategory(raw) {
-  const tax = raw.taxonomies?.find((t) => t.parent_id == null) || raw.taxonomies?.[0];
-  const name = tax?.name || raw.type;
-  if (!name) return null;
-  return { externalId: `${PREFIX}${tax?.id ?? name}`, name: titleCase(name) };
+  const name = categorize(raw);
+  return name ? { externalId: `cat:${slugify(name)}`, name } : null;
 }
 
 function pickImage(performers = []) {
