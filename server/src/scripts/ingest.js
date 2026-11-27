@@ -7,7 +7,8 @@
 //   npm run ingest -- --lat 40.76 --lng -111.89 --radius 50   # one custom point
 //   npm run ingest -- --days 90                     # only events in the next 90 days (default 365)
 import 'dotenv/config';
-import { pool } from '../db.js';
+import { pool, ensureSchema } from '../db.js';
+import { ALL_CATEGORIES } from '../categories.js';
 import { fetchEventsPage, MAX_PAGE_SIZE, MAX_RESULTS_PER_QUERY } from '../services/seatgeek.js';
 import { CITIES } from './cities.js';
 
@@ -40,15 +41,22 @@ function parseArgs(argv) {
   return { days, areas: CITIES.filter((c) => slugs.includes(c.slug)) };
 }
 
-async function upsertCategory(client, category) {
-  if (!category) return null;
-  const { rows } = await client.query(
-    `INSERT INTO categories (name, external_id) VALUES ($1, $2)
-      ON CONFLICT (name) DO UPDATE SET external_id = EXCLUDED.external_id
-      RETURNING id`,
-    [category.name, category.externalId],
-  );
-  return rows[0].id;
+// Makes the categories table match CATEGORY_TREE and returns a name -> id map.
+// Categories that are no longer in the tree (and their event tags) are deleted.
+async function syncCategories() {
+  const ids = new Map();
+  for (const c of ALL_CATEGORIES) {
+    const { rows } = await pool.query(
+      `INSERT INTO categories (name, external_id, parent_id) VALUES ($1, $2, $3)
+        ON CONFLICT (name) DO UPDATE SET external_id = EXCLUDED.external_id, parent_id = EXCLUDED.parent_id
+        RETURNING id`,
+      [c.name, `cat:${c.name}`, c.parent ? ids.get(c.parent) : null],
+    );
+    ids.set(c.name, rows[0].id);
+  }
+  const removed = await pool.query('DELETE FROM categories WHERE NOT (id = ANY($1::int[]))', [[...ids.values()]]);
+  if (removed.rowCount) console.log(`Removed ${removed.rowCount} old categories.`);
+  return ids;
 }
 
 async function upsertVenue(client, v) {
@@ -64,30 +72,41 @@ async function upsertVenue(client, v) {
   return rows[0].id;
 }
 
-async function upsertEvent(client, e, venueId, categoryId) {
-  await client.query(
+async function upsertEvent(client, e, venueId, categoryIds) {
+  const { rows } = await client.query(
     `INSERT INTO events (external_id, name, description, url, image_url, starts_at,
-      price_min, price_max, currency, venue_id, category_id)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+      price_min, price_max, currency, venue_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
       ON CONFLICT (external_id) DO UPDATE SET
         name = EXCLUDED.name, description = EXCLUDED.description, url = EXCLUDED.url,
         image_url = EXCLUDED.image_url, starts_at = EXCLUDED.starts_at,
         price_min = EXCLUDED.price_min, price_max = EXCLUDED.price_max, currency = EXCLUDED.currency,
-        venue_id = EXCLUDED.venue_id, category_id = EXCLUDED.category_id, updated_at = now()`,
+        venue_id = EXCLUDED.venue_id, updated_at = now()
+      RETURNING id`,
     [e.externalId, e.name, e.description, e.url, e.imageUrl, e.startsAt,
-      e.priceMin, e.priceMax, e.currency, venueId, categoryId],
+      e.priceMin, e.priceMax, e.currency, venueId],
+  );
+  const eventId = rows[0].id;
+  await client.query(
+    'DELETE FROM event_categories WHERE event_id = $1 AND NOT (category_id = ANY($2::int[]))',
+    [eventId, categoryIds],
+  );
+  await client.query(
+    `INSERT INTO event_categories (event_id, category_id)
+      SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING`,
+    [eventId, categoryIds],
   );
 }
 
-async function saveEvents(events) {
+async function saveEvents(events, categoryIds) {
   if (!events.length) return 0;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     for (const e of events) {
-      const categoryId = await upsertCategory(client, e.category);
       const venueId = await upsertVenue(client, e.venue);
-      await upsertEvent(client, e, venueId, categoryId);
+      const ids = e.categories.map((name) => categoryIds.get(name)).filter(Boolean);
+      await upsertEvent(client, e, venueId, ids);
     }
     await client.query('COMMIT');
     return events.length;
@@ -101,36 +120,33 @@ async function saveEvents(events) {
 
 // Ingests every event in [from, to) for one area. If SeatGeek reports more events than a
 // single query can page through, the window is split in half and each half is ingested.
-async function ingestWindow(area, from, to) {
+async function ingestWindow(area, from, to, categoryIds) {
   const query = { lat: area.lat, lng: area.lng, radiusKm: area.radiusKm, from, to };
   const first = await fetchEventsPage({ ...query, page: 0 });
   await sleep(REQUEST_DELAY_MS);
 
   if (first.total > MAX_RESULTS_PER_QUERY && to - from > MIN_WINDOW_MS) {
     const mid = new Date(from.getTime() + (to - from) / 2);
-    return (await ingestWindow(area, from, mid)) + (await ingestWindow(area, mid, to));
+    return (await ingestWindow(area, from, mid, categoryIds)) + (await ingestWindow(area, mid, to, categoryIds));
   }
 
-  let saved = await saveEvents(first.events);
+  let saved = await saveEvents(first.events, categoryIds);
   const lastPage = Math.min(first.totalPages, MAX_RESULTS_PER_QUERY / MAX_PAGE_SIZE);
   for (let page = 1; page < lastPage; page++) {
     const { events } = await fetchEventsPage({ ...query, page });
-    saved += await saveEvents(events);
+    saved += await saveEvents(events, categoryIds);
     await sleep(REQUEST_DELAY_MS);
   }
   return saved;
 }
 
-// Removes events that ended more than a day ago, and venues/categories left with no events.
+// Removes events that ended more than a day ago, and venues left with no events.
 async function deletePastEvents() {
   const events = await pool.query(`DELETE FROM events WHERE starts_at < now() - interval '1 day'`);
   const venues = await pool.query(
     `DELETE FROM venues v WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.venue_id = v.id)`,
   );
-  const categories = await pool.query(
-    `DELETE FROM categories c WHERE NOT EXISTS (SELECT 1 FROM events e WHERE e.category_id = c.id)`,
-  );
-  return { events: events.rowCount, venues: venues.rowCount, categories: categories.rowCount };
+  return { events: events.rowCount, venues: venues.rowCount };
 }
 
 async function main() {
@@ -138,6 +154,8 @@ async function main() {
     throw new Error('SEATGEEK_CLIENT_ID is not set. Add it to server/.env locally, or to the service\'s Environment settings on Render.');
   }
   const { areas, days } = parseArgs(process.argv.slice(2));
+  await ensureSchema();
+  const categoryIds = await syncCategories();
   const from = new Date();
   const to = new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
   console.log(`Ingesting SeatGeek events for ${areas.length} area(s), next ${days} days...`);
@@ -147,7 +165,7 @@ async function main() {
   for (const area of areas) {
     const started = Date.now();
     try {
-      const saved = await ingestWindow(area, from, to);
+      const saved = await ingestWindow(area, from, to, categoryIds);
       total += saved;
       console.log(`  ${area.name}: ${saved} events (${((Date.now() - started) / 1000).toFixed(0)}s)`);
     } catch (err) {
@@ -157,7 +175,7 @@ async function main() {
   }
 
   const removed = await deletePastEvents();
-  console.log(`Removed ${removed.events} past events, ${removed.venues} unused venues and ${removed.categories} unused categories.`);
+  console.log(`Removed ${removed.events} past events and ${removed.venues} unused venues.`);
   console.log(`Done. Upserted ${total} events.${failed.length ? ` Failed: ${failed.join(', ')}` : ''}`);
   if (failed.length) process.exitCode = 1;
 }

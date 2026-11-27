@@ -118,11 +118,28 @@ export default function SearchControls({ filters, locationName, onChange }) {
             onChange={(e) => onChange({ category: e.target.value ? Number(e.target.value) : undefined })}
           >
             <option value="">All</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+            {categories
+              .filter((c) => c.parentId == null)
+              .map((group) => {
+                const children = categories.filter((c) => c.parentId === group.id);
+                if (!children.length) {
+                  return (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  );
+                }
+                return (
+                  <optgroup key={group.id} label={group.name}>
+                    <option value={group.id}>All {group.name}</option>
+                    {children.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
           </select>
         </label>
       </div>

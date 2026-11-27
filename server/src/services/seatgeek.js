@@ -1,3 +1,5 @@
+import { withParents } from '../categories.js';
+
 const BASE_URL = 'https://api.seatgeek.com/2';
 
 // External IDs are prefixed so SeatGeek rows can't collide with rows from any other source.
@@ -57,11 +59,12 @@ export async function fetchEventsPage({
 }
 
 // SeatGeek's top-level taxonomy only has three values (concert, theater, sports), which
-// lumps almost everything together. Instead we map each event to one of our own categories
-// using its `type`, its sport taxonomy, and (for concerts) the primary performer's genre.
+// lumps almost everything together. Instead each event gets every HappnHub category that fits
+// (see ../categories.js), based on its `type`, its taxonomies and its performers' genres.
 
-// Performer genre slug -> music category.
-const GENRE_CATEGORIES = {
+// Performer genre slug -> music category. Any performer with one of these makes the event "Music",
+// which also catches concerts SeatGeek files under theater (e.g. tribute shows in Las Vegas).
+const GENRE_TAGS = {
   rock: 'Rock', 'hard-rock': 'Rock', 'classic-rock': 'Rock', alternative: 'Rock',
   indie: 'Rock', punk: 'Rock', metal: 'Rock', emo: 'Rock', grunge: 'Rock',
   pop: 'Pop',
@@ -72,62 +75,57 @@ const GENRE_CATEGORIES = {
   country: 'Country & Folk', folk: 'Country & Folk', bluegrass: 'Country & Folk',
   jazz: 'Jazz & Blues', blues: 'Jazz & Blues',
   latin: 'Latin', reggaeton: 'Latin', reggae: 'Latin',
+  classical: 'Classical & Opera',
 };
 
-// Event type (or any taxonomy name on the event) -> category, checked before the fallbacks.
-const TYPE_CATEGORIES = {
-  music_festival: 'Festivals',
-  broadway: 'Broadway & Musicals', broadway_tickets_national: 'Broadway & Musicals',
-  comedy: 'Comedy',
-  dance: 'Dance', dance_performance_tour: 'Dance',
-  classical: 'Classical & Opera', orchestral: 'Classical & Opera',
-  opera: 'Classical & Opera', vocal: 'Classical & Opera',
-  family: 'Family', circus: 'Family', cirque_du_soleil: 'Family', disney_on_ice: 'Family',
-  film: 'Film', entertainment: 'Shows & Entertainment',
-  monster_truck: 'Motorsports',
+// Event type or taxonomy name -> categories.
+const TYPE_TAGS = {
+  concert: ['Music'],
+  music_festival: ['Festivals'],
+  broadway: ['Broadway & Musicals'], broadway_tickets_national: ['Broadway & Musicals'],
+  comedy: ['Comedy'],
+  dance: ['Dance'], dance_performance_tour: ['Dance'],
+  classical: ['Classical & Opera', 'Arts & Theater'], orchestral: ['Classical & Opera', 'Arts & Theater'],
+  opera: ['Classical & Opera', 'Arts & Theater'], vocal: ['Classical & Opera', 'Arts & Theater'],
+  family: ['Family'], disney_on_ice: ['Family'],
+  circus: ['Family', 'Shows & Entertainment'], cirque_du_soleil: ['Family', 'Shows & Entertainment'],
+  film: ['Film'], entertainment: ['Shows & Entertainment'],
+  monster_truck: ['Motorsports', 'Family'],
+  sports: ['Sports'],
 };
 
 // Second-level sports taxonomy -> category.
-const SPORT_CATEGORIES = {
+const SPORT_TAGS = {
   basketball: 'Basketball', hockey: 'Hockey', football: 'Football', baseball: 'Baseball',
   soccer: 'Soccer', volleyball: 'Volleyball', golf: 'Golf', tennis: 'Tennis',
   fighting: 'Combat Sports', auto_racing: 'Motorsports', animal_sports: 'Rodeo & Horse Racing',
 };
 
-const TOP_LEVEL_FALLBACKS = { concert: 'Live Music', theater: 'Theater', sports: 'Sports' };
-
-function primaryGenre(performers = []) {
-  for (const p of [...performers].sort((a, b) => Number(!!b.primary) - Number(!!a.primary))) {
-    const g = p.genres?.find((x) => x.primary) || p.genres?.[0];
-    if (g?.slug) return g.slug;
-  }
-  return null;
-}
-
+// Returns every category name that applies to a raw SeatGeek event (parents included).
 export function categorize(raw) {
   const taxonomies = raw.taxonomies || [];
-  const names = [raw.type, ...taxonomies.map((t) => t.name)].filter(Boolean);
+  const tags = [];
 
-  for (const n of names) if (TYPE_CATEGORIES[n]) return TYPE_CATEGORIES[n];
-
-  const topTax = taxonomies.find((t) => t.parent_id == null);
-  const top = topTax?.name || (raw.type === 'concert' ? 'concert' : null);
-
-  if (top === 'concert') {
-    return GENRE_CATEGORIES[primaryGenre(raw.performers)] || TOP_LEVEL_FALLBACKS.concert;
+  for (const n of new Set([raw.type, ...taxonomies.map((t) => t.name)])) {
+    if (TYPE_TAGS[n]) tags.push(...TYPE_TAGS[n]);
   }
-  if (top === 'sports') {
-    const sport = taxonomies.find((t) => t.parent_id === topTax.id);
-    return SPORT_CATEGORIES[sport?.name] || TOP_LEVEL_FALLBACKS.sports;
+
+  const top = taxonomies.find((t) => t.parent_id == null);
+  if (top?.name === 'sports') {
+    const sport = taxonomies.find((t) => t.parent_id === top.id);
+    if (SPORT_TAGS[sport?.name]) tags.push(SPORT_TAGS[sport.name]);
   }
-  return TOP_LEVEL_FALLBACKS[top] || (raw.type ? 'Other' : null);
-}
 
-const slugify = (s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  // Only each performer's primary genre: SeatGeek's secondary genres are noisy (metal bands tagged "pop").
+  for (const p of raw.performers || []) {
+    const genre = p.genres?.find((g) => g.primary) || p.genres?.[0];
+    if (GENRE_TAGS[genre?.slug]) tags.push(GENRE_TAGS[genre.slug]);
+  }
 
-function pickCategory(raw) {
-  const name = categorize(raw);
-  return name ? { externalId: `cat:${slugify(name)}`, name } : null;
+  // Generic theater shows with nothing more specific still belong somewhere.
+  if (!tags.length && top?.name === 'theater') tags.push('Arts & Theater');
+
+  return withParents(tags);
 }
 
 function pickImage(performers = []) {
@@ -157,7 +155,7 @@ export function normalizeEvent(raw) {
     priceMin: stats.lowest_price ?? null,
     priceMax: stats.highest_price ?? null,
     currency: hasPrice ? 'USD' : null,
-    category: pickCategory(raw),
+    categories: categorize(raw),
     venue: {
       externalId: `${PREFIX}${venue.id}`,
       name: venue.name,

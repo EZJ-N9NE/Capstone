@@ -75,7 +75,8 @@ button.secondary { background: var(--panel); color: var(--text); border-color: v
 .result.selected { background: var(--accent-soft); }
 .result-name { font-weight: 600; }
 .result-meta { font-size: 0.85rem; color: var(--muted); }
-.result-tags { display: flex; gap: 8px; align-items: center; }
+.result-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .tag {
   display: inline-block; font-size: 0.75rem; padding: 2px 8px;
   border-radius: 999px; background: var(--accent-soft); color: var(--accent);

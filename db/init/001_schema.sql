@@ -9,6 +9,9 @@ CREATE TABLE IF NOT EXISTS categories (
   external_id TEXT UNIQUE
 );
 
+-- Two-level category tree (e.g. Music > Rock). NULL parent_id = top-level group.
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS parent_id INTEGER REFERENCES categories(id) ON DELETE SET NULL;
+
 CREATE TABLE IF NOT EXISTS venues (
   id          SERIAL PRIMARY KEY,
   external_id TEXT UNIQUE,
@@ -34,7 +37,6 @@ CREATE TABLE IF NOT EXISTS events (
   price_max     NUMERIC(10, 2),
   currency      TEXT,
   venue_id      INTEGER REFERENCES venues(id) ON DELETE SET NULL,
-  category_id   INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
   search_vector TSVECTOR GENERATED ALWAYS AS (
@@ -46,4 +48,14 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS events_search_gin ON events USING GIN (search_vector);
 CREATE INDEX IF NOT EXISTS events_starts_at_idx ON events (starts_at);
 CREATE INDEX IF NOT EXISTS events_venue_idx ON events (venue_id);
-CREATE INDEX IF NOT EXISTS events_category_idx ON events (category_id);
+
+-- Events used to have a single category_id; they now have any number of categories.
+ALTER TABLE events DROP COLUMN IF EXISTS category_id;
+
+CREATE TABLE IF NOT EXISTS event_categories (
+  event_id    INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+  PRIMARY KEY (event_id, category_id)
+);
+
+CREATE INDEX IF NOT EXISTS event_categories_category_idx ON event_categories (category_id);

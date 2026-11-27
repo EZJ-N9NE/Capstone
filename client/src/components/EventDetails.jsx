@@ -13,7 +13,13 @@ export default function EventDetails({ event, onClose }) {
       </button>
       {event.imageUrl && <img src={event.imageUrl} alt="" />}
       <h2>{event.name}</h2>
-      {event.category && <span className="tag">{event.category.name}</span>}
+      {event.categories?.length > 0 && (
+        <div className="tags">
+          {event.categories.map((c) => (
+            <span key={c.id} className="tag">{c.name}</span>
+          ))}
+        </div>
+      )}
       <dl>
         <dt>When</dt>
         <dd>{formatDate(event.startsAt, true)}</dd>

@@ -4,7 +4,12 @@ import { HttpError } from '../middleware/errorHandler.js';
 const EVENT_COLUMNS = `
   e.id, e.name, e.description, e.url, e.image_url, e.starts_at,
   e.price_min, e.price_max, e.currency,
-  c.id AS category_id, c.name AS category_name,
+  COALESCE((
+    SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'parentId', c.parent_id)
+                    ORDER BY c.parent_id NULLS FIRST, c.name)
+    FROM event_categories ec JOIN categories c ON c.id = ec.category_id
+    WHERE ec.event_id = e.id
+  ), '[]') AS categories,
   v.id AS venue_id, v.name AS venue_name, v.address, v.city, v.state, v.postal_code,
   ST_X(v.location::geometry) AS lng,
   ST_Y(v.location::geometry) AS lat
@@ -22,7 +27,7 @@ function toEvent(row) {
     priceMax: row.price_max,
     currency: row.currency,
     distanceKm: row.distance_m != null ? Math.round(row.distance_m / 10) / 100 : null,
-    category: row.category_id ? { id: row.category_id, name: row.category_name } : null,
+    categories: row.categories,
     venue: row.venue_id
       ? {
           id: row.venue_id,
@@ -62,7 +67,9 @@ export function buildSearchQuery(search) {
     const tsq = `websearch_to_tsquery('english', ${add(search.q)})`;
     where.push(`e.search_vector @@ ${tsq}`);
   }
-  if (search.categoryId) where.push(`e.category_id = ${add(search.categoryId)}`);
+  if (search.categoryId) {
+    where.push(`EXISTS (SELECT 1 FROM event_categories ec WHERE ec.event_id = e.id AND ec.category_id = ${add(search.categoryId)})`);
+  }
   if (search.from) where.push(`e.starts_at >= ${add(search.from)}`);
   if (search.to) where.push(`e.starts_at <= ${add(search.to)}`);
 
@@ -74,7 +81,6 @@ export function buildSearchQuery(search) {
     SELECT ${EVENT_COLUMNS}, ${distanceSelect}, COUNT(*) OVER() AS total_count
     FROM events e
     JOIN venues v ON v.id = e.venue_id
-    LEFT JOIN categories c ON c.id = e.category_id
     ${whereSql}
     ORDER BY ${orderBy}
     LIMIT ${limit} OFFSET ${offset}
@@ -110,8 +116,7 @@ export async function getEventById(req, res, next) {
       `SELECT ${EVENT_COLUMNS}, NULL::float AS distance_m
        FROM events e
        LEFT JOIN venues v ON v.id = e.venue_id
-       LEFT JOIN categories c ON c.id = e.category_id
-       WHERE e.id = $1`,
+          WHERE e.id = $1`,
       [id],
     );
     if (!rows.length) throw new HttpError(404, 'Event not found');

@@ -25,7 +25,9 @@ export default function ResultsList({ events, meta, loading, error, selectedId, 
                 {event.venue && ` · ${event.venue.name}`}
               </span>
               <span className="result-tags">
-                {event.category && <span className="tag">{event.category.name}</span>}
+                {event.categories?.map((c) => (
+                  <span key={c.id} className="tag">{c.name}</span>
+                ))}
                 {event.distanceKm != null && <span className="distance">{event.distanceKm} km</span>}
               </span>
             </button>

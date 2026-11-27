@@ -55,7 +55,7 @@ npm test    # requires the database to be running
 | GET | `/api/health` | Health check |
 | GET | `/api/events` | Search: `lat`, `lng`, `radius` (km), `q`, `category`, `from`, `to`, `limit`, `offset` |
 | GET | `/api/events/:id` | Single event |
-| GET | `/api/categories` | Categories with event counts |
+| GET | `/api/categories` | Categories that have events, with event counts. `parentId` is null for groups (Music, Sports, ...) and set for subcategories (Rock, Basketball, ...). Events can have several categories. |
 | GET | `/api/geocode?q=` | Place name → coordinates (Mapbox) |
 
 Responses are `{ data, meta }` on success and `{ error: { message } }` on failure.
