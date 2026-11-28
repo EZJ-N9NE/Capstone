@@ -1,7 +1,10 @@
+/** Tests for the .ics calendar builder. */
+
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCalendar, escapeText, foldLine, toIcsDate, icsFilename } from '../src/ics.js';
 
+/** Sample event used by the tests. */
 const event = {
   id: 42,
   name: 'Jazz, Blues; and More',

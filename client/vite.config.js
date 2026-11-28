@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // Send /api requests to the local API server.
     proxy: {
       '/api': 'http://localhost:4000',
     },

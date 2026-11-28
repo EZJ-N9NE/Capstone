@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { getCalendarFeed, resetCalendarFeed } from '../api/client.js';
 
-// Lets a signed-in user subscribe to their saved events from a calendar app.
-// The feed URL contains a secret token, so it can be reset if it's ever shared.
+/** Subscribe link for the user's saved events, with copy and reset. */
 export default function CalendarFeed() {
   const [open, setOpen] = useState(false);
   const [feed, setFeed] = useState(null);
@@ -39,6 +38,7 @@ export default function CalendarFeed() {
     }
   }
 
+  // The same feed as webcal://, which calendar apps open as a subscription.
   const webcal = feed?.replace(/^https?:/, 'webcal:');
   const google = webcal && `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`;
   const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1)/.test(feed || '');

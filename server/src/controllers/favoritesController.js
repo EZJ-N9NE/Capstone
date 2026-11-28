@@ -1,14 +1,17 @@
+/** The signed-in user's saved events. */
+
 import { query } from '../db.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import { EVENT_COLUMNS, toEvent } from './eventsController.js';
 
+/** Parses a positive integer event ID, or throws a 400 error. */
 export function parseEventId(value) {
   const id = Number(value);
   if (!Number.isInteger(id) || id < 1) throw new HttpError(400, 'Event id must be a positive integer');
   return id;
 }
 
-// The user's saved events, soonest first.
+/** Returns a user's saved events, soonest first. */
 export async function listFavoriteEvents(userId) {
   const { rows } = await query(
     `SELECT ${EVENT_COLUMNS}, NULL::float AS distance_m, f.created_at AS saved_at
@@ -22,7 +25,7 @@ export async function listFavoriteEvents(userId) {
   return rows.map((row) => ({ ...toEvent(row), savedAt: row.saved_at }));
 }
 
-// GET /api/me/favorites
+/** GET /api/me/favorites */
 export async function getFavorites(req, res, next) {
   try {
     const events = await listFavoriteEvents(req.user.id);
@@ -32,7 +35,7 @@ export async function getFavorites(req, res, next) {
   }
 }
 
-// PUT /api/me/favorites/:eventId — idempotent; saving twice is fine.
+/** PUT /api/me/favorites/:eventId. Saving an event twice is fine. */
 export async function addFavorite(req, res, next) {
   try {
     const eventId = parseEventId(req.params.eventId);
@@ -52,7 +55,7 @@ export async function addFavorite(req, res, next) {
   }
 }
 
-// DELETE /api/me/favorites/:eventId — idempotent.
+/** DELETE /api/me/favorites/:eventId */
 export async function removeFavorite(req, res, next) {
   try {
     const eventId = parseEventId(req.params.eventId);

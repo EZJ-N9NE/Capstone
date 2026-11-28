@@ -2,6 +2,7 @@ import { formatDate, formatPrice } from '../format.js';
 import FavoriteButton from './FavoriteButton.jsx';
 import AddToCalendar from './AddToCalendar.jsx';
 
+/** Details panel for the selected event. */
 export default function EventDetails({ event, onClose }) {
   if (!event) return null;
   const { venue } = event;

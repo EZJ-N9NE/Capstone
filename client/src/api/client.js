@@ -1,11 +1,12 @@
-// Thin wrapper around fetch that unwraps the API's { data, meta } / { error } envelope.
+/** API client. Unwraps the server's { data, meta } and { error } responses. */
 
-// Set by <AuthTokenBridge> once Auth0 is ready; returns an access token or null if signed out.
 let getAccessToken = async () => null;
+/** Sets how signed-in requests get an Auth0 token. Called by auth.jsx. */
 export function setAccessTokenGetter(fn) {
   getAccessToken = fn;
 }
 
+/** Sends a request to the API. Pass auth: true to include the Auth0 token. */
 async function request(path, params = {}, { signal, method = 'GET', body, auth = false } = {}) {
   const url = new URL(path, window.location.origin);
   for (const [key, value] of Object.entries(params)) {
@@ -37,6 +38,7 @@ async function request(path, params = {}, { signal, method = 'GET', body, auth =
   return json;
 }
 
+// Public routes
 export function searchEvents(params, options) {
   return request('/api/events', params, options);
 }
@@ -53,6 +55,7 @@ export function geocode(q, options) {
   return request('/api/geocode', { q }, options);
 }
 
+// Signed-in routes
 export function getMe(options) {
   return request('/api/me', {}, { ...options, auth: true });
 }
@@ -81,6 +84,7 @@ export function resetCalendarFeed() {
   return request('/api/me/calendar/reset', {}, { method: 'POST', auth: true });
 }
 
+/** URL of an event's .ics download. */
 export function eventIcsUrl(eventId) {
   return `/api/events/${eventId}/ics`;
 }

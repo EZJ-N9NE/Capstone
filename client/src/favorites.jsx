@@ -1,3 +1,5 @@
+/** Saved events, shared by the list, the details panel and the Saved tab. */
+
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth0 } from '@auth0/auth0-react';
 import { addFavorite, getFavorites, removeFavorite } from './api/client.js';
@@ -16,11 +18,11 @@ const FavoritesContext = createContext({
   signIn: () => {},
 });
 
+// Sort by start time; events without one go last.
 const byStart = (a, b) =>
   (a.startsAt ? Date.parse(a.startsAt) : Infinity) - (b.startsAt ? Date.parse(b.startsAt) : Infinity) || a.id - b.id;
 
-// Holds the signed-in user's saved events so the list, details panel and "Saved" tab agree.
-// Saving/unsaving updates the UI immediately and rolls back if the server call fails.
+/** Loads saved events after sign-in and provides save/unsave. */
 export function FavoritesProvider({ children }) {
   if (!authEnabled) return children;
   return <FavoritesProviderInner>{children}</FavoritesProviderInner>;
@@ -31,7 +33,7 @@ function FavoritesProviderInner({ children }) {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
-  // Bumped on every change so recommendations know to refresh.
+  // Goes up on every change so recommendations know to refresh.
   const [version, setVersion] = useState(0);
 
   useEffect(() => {
@@ -60,6 +62,7 @@ function FavoritesProviderInner({ children }) {
         loginWithRedirect();
         return;
       }
+      // Update the UI first, then undo it if the request fails.
       const wasSaved = ids.has(event.id);
       setEvents((list) =>
         wasSaved ? list.filter((e) => e.id !== event.id) : [...list, event].sort(byStart),
@@ -97,6 +100,7 @@ function FavoritesProviderInner({ children }) {
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;
 }
 
+/** Returns saved events, isSaved(id), toggle(event) and sign-in state. */
 export function useFavorites() {
   return useContext(FavoritesContext);
 }

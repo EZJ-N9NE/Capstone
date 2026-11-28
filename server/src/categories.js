@@ -1,6 +1,5 @@
-// HappnHub's own category tree. Each event is tagged with every category that fits it,
-// and every subcategory tag also brings in its parent (a "Rock" event is always "Music" too).
-// The ingest script syncs this tree into the categories table and removes anything not listed.
+/** HappnHub's category tree: each top-level group and its subcategories. */
+
 export const CATEGORY_TREE = {
   Music: [
     'Rock', 'Pop', 'Hip-Hop & R&B', 'Electronic & Dance', 'Country & Folk',
@@ -15,16 +14,18 @@ export const CATEGORY_TREE = {
   ],
 };
 
+/** Subcategory name -> parent group name. */
 export const PARENT_OF = Object.fromEntries(
   Object.entries(CATEGORY_TREE).flatMap(([parent, children]) => children.map((c) => [c, parent])),
 );
 
+/** Every category as { name, parent }, with each group listed before its subcategories. */
 export const ALL_CATEGORIES = Object.entries(CATEGORY_TREE).flatMap(([parent, children]) => [
   { name: parent, parent: null },
   ...children.map((name) => ({ name, parent })),
 ]);
 
-// Adds each tag's parent category and removes duplicates.
+/** Adds each subcategory's parent group and removes duplicates. */
 export function withParents(tags) {
   const out = new Set();
   for (const t of tags) {

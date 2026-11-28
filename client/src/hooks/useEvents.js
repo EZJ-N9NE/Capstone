@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { searchEvents } from '../api/client.js';
 
-// Fetches events whenever the search filters change. Stale requests are aborted.
+/** Fetches events when the filters change and cancels outdated requests. */
 export function useEvents(filters) {
   const [state, setState] = useState({ events: [], meta: null, loading: true, error: null });
 

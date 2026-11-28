@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { geocode, getCategories } from '../api/client.js';
 
+/** Radius choices, in km. */
 const RADIUS_OPTIONS = [5, 10, 25, 50, 100];
 
+/** Keyword, location, radius, category and date filters. */
 export default function SearchControls({ filters, locationName, onChange }) {
   const [draftQ, setDraftQ] = useState(filters.q || '');
   const [placeText, setPlaceText] = useState('');
@@ -21,6 +23,7 @@ export default function SearchControls({ filters, locationName, onChange }) {
     onChange({ q: draftQ.trim() });
   }
 
+  /** Looks up the typed place and lists matches to pick from. */
   async function searchPlace(e) {
     e.preventDefault();
     if (!placeText.trim()) return;
@@ -40,6 +43,7 @@ export default function SearchControls({ filters, locationName, onChange }) {
     onChange({ lat: place.lat, lng: place.lng }, place.name);
   }
 
+  /** Searches around the browser's current location. */
   function useMyLocation() {
     if (!navigator.geolocation) {
       setMessage('Your browser does not support geolocation.');

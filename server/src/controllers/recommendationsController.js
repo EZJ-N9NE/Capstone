@@ -1,22 +1,24 @@
+/**
+ * Recommendations for the For You tab, based on the user's saved events.
+ *
+ * 1. Profile: each category of each saved event earns points. Subcategories (Rock) earn 2,
+ *    groups (Music) earn 1, and older saves count less.
+ * 2. Candidates: upcoming events inside the search radius that the user hasn't saved.
+ * 3. Score: 60% category match, 15% saved venue, 10% distance, 10% how soon, 5% popularity.
+ *    With no saved events, it ranks by popularity, how soon and distance instead.
+ * 4. Shows that repeat on many dates (same name) appear only once.
+ */
+
 import { query } from '../db.js';
 import { HttpError } from '../middleware/errorHandler.js';
 import { EVENT_COLUMNS, toEvent } from './eventsController.js';
 
-// Content-based recommendations from the user's saved events.
-//
-// 1. Preference profile: every category of every saved event gets a weight. Subcategories
-//    (Rock) count double compared to groups (Music), and saves fade with a 60-day decay so
-//    recent tastes matter most.
-// 2. Candidates: upcoming events (next 90 days) inside the search radius the user hasn't saved.
-// 3. Score (0..1):
-//      0.60 × category match (normalized against the best candidate)
-//      0.15 × at a venue the user has saved events at
-//      0.10 × proximity, 0.10 × how soon it starts, 0.05 × how many users saved it
-//    With no saved events (cold start) it falls back to popular, soon, nearby events.
-// 4. Repeating shows (same name) collapse to their best-scoring date.
+/** Only recommend events starting within this many days. */
 export const WINDOW_DAYS = 90;
+/** How quickly older saves lose weight, in days. */
 export const DECAY_DAYS = 60;
 
+/** Builds the recommendations SQL for one user and location. */
 export function buildRecommendationsQuery(userId, { lat, lng, radiusKm, limit = 20 }) {
   const params = [];
   const add = (value) => {
@@ -102,6 +104,7 @@ export function buildRecommendationsQuery(userId, { lat, lng, radiusKm, limit = 
   return { text, params };
 }
 
+/** The "why" text shown under each recommendation. */
 export function recommendationReason(row) {
   if (row.personalized) {
     if (row.reason_category) return `Because you saved ${row.reason_category} events`;
@@ -111,7 +114,7 @@ export function recommendationReason(row) {
   return 'Coming up soon nearby';
 }
 
-// GET /api/me/recommendations?lat=&lng=&radius=&limit=
+/** GET /api/me/recommendations?lat=&lng=&radius=&limit= */
 export async function getRecommendations(req, res, next) {
   try {
     const { lat, lng, radiusKm } = req.search;

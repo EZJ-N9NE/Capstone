@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import mapboxgl from 'mapbox-gl';
 
 const RAW_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN;
+// Ignore the placeholder value from .env.example.
 const TOKEN = RAW_TOKEN && !RAW_TOKEN.startsWith('your-') ? RAW_TOKEN : undefined;
 
+/** Approximates a circle of radiusKm around a point as a polygon. */
 function circlePolygon(lng, lat, radiusKm, steps = 64) {
   const coords = [];
   const R = 6371;
@@ -21,6 +23,7 @@ function circlePolygon(lng, lat, radiusKm, steps = 64) {
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [coords] }, properties: {} };
 }
 
+/** Converts events to map points. Events without a venue are skipped. */
 function eventsToGeoJSON(events, selectedId) {
   return {
     type: 'FeatureCollection',
@@ -34,12 +37,14 @@ function eventsToGeoJSON(events, selectedId) {
   };
 }
 
+/** Mapbox map with the search radius and a pin for each event. */
 export default function EventMap({ center, radiusKm, events, selectedId, onSelect }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const onSelectRef = useRef(onSelect);
   const [ready, setReady] = useState(false);
 
+  // The click handler is registered once, so it reads the latest onSelect from a ref.
   onSelectRef.current = onSelect;
 
   // Create the map once.
@@ -100,7 +105,7 @@ export default function EventMap({ center, radiusKm, events, selectedId, onSelec
     };
   }, []);
 
-  // Update the search radius circle and recenter when the location changes.
+  // Redraw the radius and fit the map to it when the location changes.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
@@ -110,14 +115,14 @@ export default function EventMap({ center, radiusKm, events, selectedId, onSelec
     map.fitBounds(bounds, { padding: 40, duration: 600 });
   }, [ready, center.lng, center.lat, radiusKm]);
 
-  // Update event points and selection.
+  // Update the pins.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) return;
     map.getSource('events').setData(eventsToGeoJSON(events, selectedId));
   }, [ready, events, selectedId]);
 
-  // Fly to the selected event.
+  // Pan to the selected event.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || selectedId == null) return;

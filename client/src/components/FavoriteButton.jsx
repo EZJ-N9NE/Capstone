@@ -1,6 +1,6 @@
 import { useFavorites } from '../favorites.jsx';
 
-// Heart toggle. Signed-out users are sent to sign in.
+/** Heart button that saves an event. Signed-out users are sent to sign in. */
 export default function FavoriteButton({ event, withLabel = false }) {
   const { enabled, isSaved, toggle } = useFavorites();
   if (!enabled) return null;

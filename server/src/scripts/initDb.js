@@ -1,5 +1,8 @@
-// Loads db/init/*.sql (schema, then seed) into the database at DATABASE_URL.
-// Usage (from server/):  $env:DATABASE_URL="<url>"; npm run db:init
+/**
+ * Runs every db/init/*.sql file against DATABASE_URL.
+ * Usage (from server/): npm run db:init
+ */
+
 import 'dotenv/config';
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,7 +18,7 @@ if (!connectionString) {
 const isLocal = /@(localhost|127\.0\.0\.1)[:/]/.test(connectionString);
 const client = new pg.Client({
   connectionString,
-  // Render's external connections require SSL; local Docker Postgres does not.
+  // Render's databases require SSL; local Docker does not.
   ssl: isLocal ? false : { rejectUnauthorized: false },
 });
 

@@ -1,3 +1,6 @@
+/** Formatting helpers for dates, prices and calendar links. */
+
+/** Formats a date for display. long adds the weekday, full month and year. */
 export function formatDate(value, long = false) {
   if (!value) return 'Date TBA';
   const d = new Date(value);
@@ -11,6 +14,7 @@ export function formatDate(value, long = false) {
   });
 }
 
+/** Formats a price range, e.g. "$20.00 – $85.00" or "Free". */
 export function formatPrice({ priceMin, priceMax, currency }) {
   if (priceMin == null && priceMax == null) return null;
   const fmt = (n) =>
@@ -20,20 +24,21 @@ export function formatPrice({ priceMin, priceMax, currency }) {
   return `${fmt(priceMin)} – ${fmt(priceMax)}`;
 }
 
-// Event sources only give a start time; calendar entries default to this length (matches the server).
+/** Calendar entries are 3 hours long (same as the server). */
 export const CALENDAR_DURATION_HOURS = 3;
 
-// 2026-11-27T19:30:00.000Z -> 20261127T193000Z
+/** Formats a date as 20261127T193000Z. */
 function toCalendarDate(date) {
   return date.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
+/** Joins the venue name and address into one line. */
 export function venueAddress(venue) {
   if (!venue) return '';
   return [venue.name, venue.address, venue.city, venue.state, venue.postalCode].filter(Boolean).join(', ');
 }
 
-// Link that opens Google Calendar's "new event" form pre-filled with this event.
+/** Link that opens Google Calendar with this event filled in. */
 export function googleCalendarUrl(event) {
   if (!event.startsAt) return null;
   const start = new Date(event.startsAt);

@@ -1,24 +1,22 @@
+/** SeatGeek API client. Fetches events and converts them to HappnHub's format. */
+
 import { withParents } from '../categories.js';
 
 const BASE_URL = 'https://api.seatgeek.com/2';
 
-// External IDs are prefixed so SeatGeek rows can't collide with rows from any other source.
+// Prefix for external IDs, so SeatGeek rows never collide with another source.
 const PREFIX = 'sg:';
 
-// SeatGeek returns at most 100 events per page and at most 100 pages per query,
-// so a single query can never see more than 10,000 events. Callers that need more
-// should split the query into smaller date windows (see `from` / `to`).
+// SeatGeek limits: 100 events per page and 100 pages per query (10,000 events).
 export const MAX_PAGE_SIZE = 100;
 export const MAX_RESULTS_PER_QUERY = 10_000;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// SeatGeek expects naive UTC timestamps like 2026-11-27T00:00:00.
+// SeatGeek expects UTC times without a zone, e.g. 2026-11-27T00:00:00.
 const toSgTime = (d) => d.toISOString().slice(0, 19);
 
-// Fetches one page of events from the SeatGeek Platform API.
-// `page` is 0-based for the caller; SeatGeek itself is 1-based.
-// `from` (inclusive) and `to` (exclusive) are optional Date bounds on the start time.
+/** Fetches one page of events near a point. page starts at 0; from/to limit the start time. */
 export async function fetchEventsPage({
   lat, lng, radiusKm = 50, page = 0, size = MAX_PAGE_SIZE, from, to, clientId,
 }) {
@@ -36,7 +34,7 @@ export async function fetchEventsPage({
   if (from) url.searchParams.set('datetime_utc.gte', toSgTime(from));
   if (to) url.searchParams.set('datetime_utc.lt', toSgTime(to));
 
-  // Retry rate limits and transient server errors with backoff.
+  // Retry rate limits (429) and server errors, waiting longer each time.
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url);
     if (res.ok) {
@@ -58,12 +56,7 @@ export async function fetchEventsPage({
   }
 }
 
-// SeatGeek's top-level taxonomy only has three values (concert, theater, sports), which
-// lumps almost everything together. Instead each event gets every HappnHub category that fits
-// (see ../categories.js), based on its `type`, its taxonomies and its performers' genres.
-
-// Performer genre slug -> music category. Any performer with one of these makes the event "Music",
-// which also catches concerts SeatGeek files under theater (e.g. tribute shows in Las Vegas).
+/** Performer genre -> music subcategory. */
 const GENRE_TAGS = {
   rock: 'Rock', 'hard-rock': 'Rock', 'classic-rock': 'Rock', alternative: 'Rock',
   indie: 'Rock', punk: 'Rock', metal: 'Rock', emo: 'Rock', grunge: 'Rock',
@@ -78,7 +71,7 @@ const GENRE_TAGS = {
   classical: 'Classical & Opera',
 };
 
-// Event type or taxonomy name -> categories.
+/** SeatGeek event type or taxonomy -> categories. */
 const TYPE_TAGS = {
   concert: ['Music'],
   music_festival: ['Festivals'],
@@ -94,14 +87,14 @@ const TYPE_TAGS = {
   sports: ['Sports'],
 };
 
-// Second-level sports taxonomy -> category.
+/** SeatGeek sports taxonomy -> sport subcategory. */
 const SPORT_TAGS = {
   basketball: 'Basketball', hockey: 'Hockey', football: 'Football', baseball: 'Baseball',
   soccer: 'Soccer', volleyball: 'Volleyball', golf: 'Golf', tennis: 'Tennis',
   fighting: 'Combat Sports', auto_racing: 'Motorsports', animal_sports: 'Rodeo & Horse Racing',
 };
 
-// Returns every category name that applies to a raw SeatGeek event (parents included).
+/** Returns every HappnHub category for a SeatGeek event, including parent groups. */
 export function categorize(raw) {
   const taxonomies = raw.taxonomies || [];
   const tags = [];
@@ -116,25 +109,25 @@ export function categorize(raw) {
     if (SPORT_TAGS[sport?.name]) tags.push(SPORT_TAGS[sport.name]);
   }
 
-  // Only each performer's primary genre: SeatGeek's secondary genres are noisy (metal bands tagged "pop").
   for (const p of raw.performers || []) {
+    // Only use each performer's primary genre; secondary genres are unreliable.
     const genre = p.genres?.find((g) => g.primary) || p.genres?.[0];
     if (GENRE_TAGS[genre?.slug]) tags.push(GENRE_TAGS[genre.slug]);
   }
 
-  // Generic theater shows with nothing more specific still belong somewhere.
+  // Theater events with nothing more specific still get a group.
   if (!tags.length && top?.name === 'theater') tags.push('Arts & Theater');
 
   return withParents(tags);
 }
 
+/** Uses the main performer's image. */
 function pickImage(performers = []) {
   const p = performers.find((x) => x.primary) || performers[0];
   return p?.images?.huge || p?.image || null;
 }
 
-// Converts a raw SeatGeek event into the shape the ingest script stores.
-// Returns null for events without a usable venue location.
+/** Converts a SeatGeek event to the shape ingest stores. Returns null if the venue has no location. */
 export function normalizeEvent(raw) {
   const venue = raw.venue;
   const lng = Number(venue?.location?.lon);
@@ -150,7 +143,7 @@ export function normalizeEvent(raw) {
     description: raw.description || null,
     url: raw.url || null,
     imageUrl: pickImage(raw.performers),
-    // datetime_utc has no zone suffix; mark it as UTC so Postgres stores the right instant.
+    // datetime_utc has no zone, so add Z to store it as UTC.
     startsAt: raw.datetime_utc ? `${raw.datetime_utc}Z` : raw.datetime_local || null,
     priceMin: stats.lowest_price ?? null,
     priceMax: stats.highest_price ?? null,

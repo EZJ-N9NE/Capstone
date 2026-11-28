@@ -1,6 +1,7 @@
 import { formatDate } from '../format.js';
 import FavoriteButton from './FavoriteButton.jsx';
 
+/** Event list used by all three tabs. */
 export default function ResultsList({
   events,
   meta,

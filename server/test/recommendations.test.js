@@ -1,5 +1,5 @@
-// Recommendation ranking tests. Requires the database (docker compose up -d).
-// Each test runs inside a transaction that is rolled back.
+/** Recommendation ranking tests. Needs the local database; each test is rolled back. */
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { pool } from '../src/db.js';
@@ -9,14 +9,16 @@ let client;
 before(async () => { client = await pool.connect(); });
 after(async () => { client.release(); await pool.end(); });
 
+/** Runs fn inside a transaction that is always rolled back. */
 async function inRollback(fn) {
   await client.query('BEGIN');
   try { await fn(); } finally { await client.query('ROLLBACK'); }
 }
 
-// Far from real data: the equator at longitude 30.
+/** Search center on the equator, far from any real events. */
 const ORIGIN = { lng: 30, lat: 0 };
 
+/** Creates test users, categories and venues, plus an event() helper. */
 async function setup() {
   const one = async (sql, params) => (await client.query(sql, params)).rows[0].id;
   const userId = await one(`INSERT INTO users (auth0_sub) VALUES ('test|recs') RETURNING id`);
@@ -31,7 +33,7 @@ async function setup() {
   );
   const near = await venue('near', 0.01);
   const near2 = await venue('near2', 0.02);
-  const far = await venue('far', 1); // ~111 km, outside a 25 km radius
+  const far = await venue('far', 1);
 
   const event = async (name, venueId, days, categories) => {
     const id = await one(
@@ -45,6 +47,7 @@ async function setup() {
   return { userId, otherUser, music, rock, sports, near, near2, far, event };
 }
 
+/** Runs the recommendations query for a user around ORIGIN. */
 const run = async (userId) => {
   const { text, params } = buildRecommendationsQuery(userId, { ...ORIGIN, radiusKm: 25, limit: 20 });
   return (await client.query(text, params)).rows;
@@ -58,8 +61,8 @@ test('ranks events matching saved categories first and excludes saved ones', asy
 
     await s.event('other-rock-show', s.near2, 10, [s.music, s.rock]);
     await s.event('pop-show', s.near2, 10, [s.music]);
-    await s.event('ball-game', s.near2, 1, [s.sports]); // no matching category, different venue
-    await s.event('venue-game', s.near, 1, [s.sports]); // no matching category, but a saved venue
+    await s.event('ball-game', s.near2, 1, [s.sports]);
+    await s.event('venue-game', s.near, 1, [s.sports]);
     await s.event('far-rock-show', s.far, 10, [s.music, s.rock]);
 
     const rows = await run(s.userId);

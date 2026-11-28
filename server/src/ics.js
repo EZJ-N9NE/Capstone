@@ -1,14 +1,14 @@
-// Builds iCalendar (RFC 5545) files from API event objects (see toEvent in eventsController).
+/** Builds iCalendar (.ics) files from API event objects. */
 
-// Event sources only give a start time, so calendar entries get a fixed length.
+/** Events only have a start time, so calendar entries use this fixed length. */
 export const DEFAULT_DURATION_HOURS = 3;
 
-// 2026-11-27T19:30:00.000Z -> 20261127T193000Z
+/** Formats a date as iCalendar UTC, e.g. 20261127T193000Z. */
 export function toIcsDate(date) {
   return new Date(date).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 }
 
-// Text values must escape backslashes, semicolons, commas and newlines.
+/** Escapes backslashes, semicolons, commas and newlines in text values. */
 export function escapeText(value) {
   return String(value)
     .replace(/\\/g, '\\\\')
@@ -17,14 +17,15 @@ export function escapeText(value) {
     .replace(/\r?\n/g, '\\n');
 }
 
-// Lines longer than 75 octets are folded: CRLF followed by a single space.
+/** Splits lines longer than 75 bytes, as the iCalendar format requires. */
 export function foldLine(line) {
   const parts = [];
   let current = '';
   let bytes = 0;
   for (const ch of line) {
     const size = Buffer.byteLength(ch);
-    const limit = parts.length ? 74 : 75; // continuation lines start with a space
+    // Continuation lines start with a space, which counts toward the limit.
+    const limit = parts.length ? 74 : 75;
     if (bytes + size > limit) {
       parts.push(current);
       current = '';
@@ -37,11 +38,13 @@ export function foldLine(line) {
   return parts.join('\r\n ');
 }
 
+/** Joins the venue name and address into one line. */
 function venueLocation(venue) {
   if (!venue) return null;
   return [venue.name, venue.address, venue.city, venue.state, venue.postalCode].filter(Boolean).join(', ');
 }
 
+/** Returns the VEVENT lines for one event. */
 function eventLines(event, now) {
   const start = new Date(event.startsAt);
   const end = new Date(start.getTime() + DEFAULT_DURATION_HOURS * 3600 * 1000);
@@ -64,7 +67,7 @@ function eventLines(event, now) {
   return lines;
 }
 
-// Events without a start time are skipped; a calendar entry needs one.
+/** Builds a complete calendar file. Events without a start time are skipped. */
 export function buildCalendar(events, { name = 'HappnHub', now = new Date() } = {}) {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -73,7 +76,7 @@ export function buildCalendar(events, { name = 'HappnHub', now = new Date() } = 
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     `X-WR-CALNAME:${escapeText(name)}`,
-    // Ask subscribing calendar apps to refresh every few hours.
+    // Ask subscribed calendar apps to refresh every 6 hours.
     'REFRESH-INTERVAL;VALUE=DURATION:PT6H',
     'X-PUBLISHED-TTL:PT6H',
   ];
@@ -84,7 +87,7 @@ export function buildCalendar(events, { name = 'HappnHub', now = new Date() } = 
   return lines.map(foldLine).join('\r\n') + '\r\n';
 }
 
-// "Taylor Swift @ Vivint Arena!" -> "taylor-swift-vivint-arena"
+/** Turns an event name into a safe file name, e.g. "taylor-swift.ics". */
 export function icsFilename(name) {
   const slug = String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
   return `${slug || 'event'}.ics`;

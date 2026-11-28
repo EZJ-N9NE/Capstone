@@ -1,3 +1,5 @@
+/** Client entry point. Wraps the app in the sign-in and saved-events providers. */
+
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import 'mapbox-gl/dist/mapbox-gl.css';

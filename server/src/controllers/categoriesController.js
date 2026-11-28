@@ -1,7 +1,6 @@
 import { query } from '../db.js';
 
-// Lists categories that have at least one event. `parentId` is null for top-level groups
-// (Music, Sports, ...) and points at the group for subcategories (Rock, Basketball, ...).
+/** GET /api/categories. Categories that have events, with counts. parentId is null for groups. */
 export async function listCategories(req, res, next) {
   try {
     const { rows } = await query(

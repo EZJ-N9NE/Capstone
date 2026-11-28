@@ -1,6 +1,9 @@
+/** Event search and event details. */
+
 import { query } from '../db.js';
 import { HttpError } from '../middleware/errorHandler.js';
 
+/** Columns selected for every event, including its categories (as JSON) and venue coordinates. */
 export const EVENT_COLUMNS = `
   e.id, e.name, e.description, e.url, e.image_url, e.starts_at,
   e.price_min, e.price_max, e.currency,
@@ -15,6 +18,7 @@ export const EVENT_COLUMNS = `
   ST_Y(v.location::geometry) AS lat
 `;
 
+/** Converts a database row into the API event shape. */
 export function toEvent(row) {
   return {
     id: row.id,
@@ -43,7 +47,7 @@ export function toEvent(row) {
   };
 }
 
-// Builds a parameterized search query. User input only ever goes into `params`.
+/** Builds the search SQL. User input only goes into params, never into the SQL text. */
 export function buildSearchQuery(search) {
   const params = [];
   const where = [];
@@ -88,6 +92,7 @@ export function buildSearchQuery(search) {
   return { text, params };
 }
 
+/** GET /api/events */
 export async function searchEvents(req, res, next) {
   try {
     const { text, params } = buildSearchQuery(req.search);
@@ -107,6 +112,7 @@ export async function searchEvents(req, res, next) {
   }
 }
 
+/** GET /api/events/:id */
 export async function getEventById(req, res, next) {
   try {
     const id = Number(req.params.id);

@@ -1,3 +1,5 @@
+/** Calendar downloads (.ics) and private calendar feeds. */
+
 import { randomBytes } from 'node:crypto';
 import { query } from '../db.js';
 import { HttpError } from '../middleware/errorHandler.js';
@@ -5,13 +7,14 @@ import { EVENT_COLUMNS, toEvent } from './eventsController.js';
 import { listFavoriteEvents, parseEventId } from './favoritesController.js';
 import { buildCalendar, icsFilename } from '../ics.js';
 
+/** Sends an .ics response, as a download or inline for calendar apps. */
 function sendIcs(res, body, filename, { download }) {
   res.set('Content-Type', 'text/calendar; charset=utf-8');
   res.set('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${filename}"`);
   res.send(body);
 }
 
-// GET /api/events/:id/ics — one event as a downloadable .ics file.
+/** GET /api/events/:id/ics */
 export async function getEventIcs(req, res, next) {
   try {
     const id = parseEventId(req.params.id);
@@ -30,11 +33,10 @@ export async function getEventIcs(req, res, next) {
   }
 }
 
-// The feed URL is a secret: calendar apps can't send Auth0 tokens, so knowing the token is the
-// only check. 24 random bytes = 192 bits, URL-safe.
+/** Random, URL-safe feed token. Calendar apps cannot sign in, so this token is the only check. */
 const newToken = () => randomBytes(24).toString('base64url');
 
-// GET /api/me/calendar — the signed-in user's feed token, created on first request.
+/** GET /api/me/calendar. Returns the user's feed URL, creating it the first time. */
 export async function getCalendarFeed(req, res, next) {
   try {
     const { rows } = await query(
@@ -47,7 +49,7 @@ export async function getCalendarFeed(req, res, next) {
   }
 }
 
-// POST /api/me/calendar/reset — issue a new token; the old feed URL stops working.
+/** POST /api/me/calendar/reset. Replaces the token so the old URL stops working. */
 export async function resetCalendarFeed(req, res, next) {
   try {
     const { rows } = await query(
@@ -60,7 +62,7 @@ export async function resetCalendarFeed(req, res, next) {
   }
 }
 
-// GET /api/calendar/:token.ics — public feed of a user's saved events, for calendar subscriptions.
+/** GET /api/calendar/:token.ics. A user's saved events as a subscribable calendar. */
 export async function getFeedIcs(req, res, next) {
   try {
     const token = req.params.token;

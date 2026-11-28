@@ -1,3 +1,5 @@
+/** Auth0 sign-in: the provider, token access for the API client, and the header button. */
+
 import { useEffect, useState } from 'react';
 import { Auth0Provider, useAuth0 } from '@auth0/auth0-react';
 import { getMe, setAccessTokenGetter } from './api/client.js';
@@ -5,17 +7,18 @@ import { getMe, setAccessTokenGetter } from './api/client.js';
 const domain = import.meta.env.VITE_AUTH0_DOMAIN;
 const clientId = import.meta.env.VITE_AUTH0_CLIENT_ID;
 const audience = import.meta.env.VITE_AUTH0_AUDIENCE;
+// Sign-in features are hidden when Auth0 is not configured.
 export const authEnabled = Boolean(domain && clientId && audience);
 
-// Lets the plain-JS API client ask Auth0 for a token without being a React component.
+/** Lets the API client request Auth0 tokens. */
 function AuthTokenBridge({ children }) {
   const { isAuthenticated, getAccessTokenSilently } = useAuth0();
-  // Set during render (not in an effect) so it's already in place when children's effects run,
-  // since React runs child effects before parent effects.
+  // Set during render, not in an effect, so it is ready before child effects run.
   setAccessTokenGetter(isAuthenticated ? () => getAccessTokenSilently() : async () => null);
   return children;
 }
 
+/** Wraps the app in Auth0. Stored refresh tokens keep users signed in across reloads. */
 export function AuthProvider({ children }) {
   if (!authEnabled) return children;
   return (
@@ -23,8 +26,6 @@ export function AuthProvider({ children }) {
       domain={domain}
       clientId={clientId}
       authorizationParams={{ redirect_uri: window.location.origin, audience }}
-      // Keep users signed in across reloads. Browsers block the third-party cookies
-      // Auth0's default silent login relies on, so use stored tokens + refresh tokens.
       cacheLocation="localstorage"
       useRefreshTokens
       useRefreshTokensFallback
@@ -34,7 +35,7 @@ export function AuthProvider({ children }) {
   );
 }
 
-// Header control: "Sign in" when signed out, avatar + name + "Sign out" when signed in.
+/** Header control: "Sign in", or the user's avatar, name and "Sign out". */
 export function AuthButton() {
   if (!authEnabled) return null;
   return <AuthButtonInner />;
@@ -44,7 +45,7 @@ function AuthButtonInner() {
   const { isLoading, isAuthenticated, user, loginWithRedirect, logout, error } = useAuth0();
   const [syncError, setSyncError] = useState(null);
 
-  // Creates the user's row on the server the first time they sign in.
+  // Create the user's server record on first sign-in.
   useEffect(() => {
     if (!isAuthenticated) return;
     getMe().then(() => setSyncError(null)).catch((e) => setSyncError(e.message));

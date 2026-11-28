@@ -1,13 +1,11 @@
+/** Auth0 sign-in check for protected routes. */
+
 import { auth } from 'express-oauth2-jwt-bearer';
 import { query } from '../db.js';
 import { HttpError } from './errorHandler.js';
 
-// Verifies the Auth0 access token in `Authorization: Bearer <token>` and loads the matching
-// row from `users` into req.user, creating it on the user's first request.
-//
-// Env: AUTH0_DOMAIN (e.g. dev-xxxx.us.auth0.com) and AUTH0_AUDIENCE (the Auth0 API identifier).
-
 let verifyToken;
+/** Creates the Auth0 token verifier once. Returns null if Auth0 is not configured. */
 function getVerifier() {
   if (verifyToken) return verifyToken;
   const domain = process.env.AUTH0_DOMAIN;
@@ -17,8 +15,7 @@ function getVerifier() {
   return verifyToken;
 }
 
-// Access tokens only carry the user id (`sub`), so name/email/picture come from Auth0's
-// /userinfo endpoint. That's called once, when the user is first seen.
+/** Gets the user's name, email and picture from Auth0. Access tokens only contain the user ID. */
 async function fetchProfile(token) {
   try {
     const res = await fetch(`https://${process.env.AUTH0_DOMAIN}/userinfo`, {
@@ -31,6 +28,7 @@ async function fetchProfile(token) {
   }
 }
 
+/** Finds the user's row, or creates it on their first request. */
 async function loadUser(sub, token) {
   const { rows } = await query(
     `UPDATE users SET last_seen_at = now() WHERE auth0_sub = $1
@@ -49,6 +47,7 @@ async function loadUser(sub, token) {
   return inserted.rows[0];
 }
 
+/** Rejects requests without a valid Auth0 access token. Sets req.user on success. */
 export function requireAuth(req, res, next) {
   const verifier = getVerifier();
   if (!verifier) return next(new HttpError(503, 'Sign-in is not configured on the server'));

@@ -1,3 +1,5 @@
+/** Main layout: header, sidebar with Search / Saved / For You tabs, and the map. */
+
 import { useMemo, useState } from 'react';
 import SearchControls from './components/SearchControls.jsx';
 import ResultsList from './components/ResultsList.jsx';
@@ -11,10 +13,11 @@ import { useFavorites } from './favorites.jsx';
 
 const DEFAULT_LOCATION = { lat: 40.7608, lng: -111.891, name: 'Salt Lake City, UT' };
 
-// Date inputs give YYYY-MM-DD in the user's local time; send full-day bounds as ISO strings.
+/** Converts a YYYY-MM-DD date to the start of that day (local time) as ISO. */
 function dayStart(date) {
   return date ? new Date(`${date}T00:00:00`).toISOString() : undefined;
 }
+/** Converts a YYYY-MM-DD date to the end of that day (local time) as ISO. */
 function dayEnd(date) {
   return date ? new Date(`${date}T23:59:59.999`).toISOString() : undefined;
 }
@@ -25,6 +28,7 @@ const TABS = [
   { id: 'foryou', label: 'For You' },
 ];
 
+/** Shown on the Saved and For You tabs when signed out. */
 function SignInPrompt({ text, onSignIn }) {
   return (
     <div className="signin-prompt">
@@ -62,7 +66,7 @@ export default function App() {
     version: favorites.version,
   });
 
-  // The list (and map pins) show whichever tab is active.
+  // The list and the map show whichever tab is active.
   const listEvents =
     tab === 'saved' ? favorites.events : tab === 'foryou' ? recommendations.events : search.events;
   const selectedEvent = listEvents.find((e) => e.id === selectedId) || null;
@@ -78,6 +82,7 @@ export default function App() {
     setSelectedId(null);
   }
 
+  /** Renders the sidebar list for the active tab. */
   function renderList() {
     if (tab === 'search') {
       return (

@@ -1,17 +1,18 @@
--- HappnHub schema
--- PostGIS points are stored as (longitude, latitude), SRID 4326.
+-- HappnHub database schema. Every statement is safe to run more than once.
 
+-- PostGIS stores points as (longitude, latitude).
 CREATE EXTENSION IF NOT EXISTS postgis;
 
+-- Two-level category tree. parent_id is NULL for top-level groups.
 CREATE TABLE IF NOT EXISTS categories (
   id          SERIAL PRIMARY KEY,
   name        TEXT NOT NULL UNIQUE,
   external_id TEXT UNIQUE
 );
 
--- Two-level category tree (e.g. Music > Rock). NULL parent_id = top-level group.
 ALTER TABLE categories ADD COLUMN IF NOT EXISTS parent_id INTEGER REFERENCES categories(id) ON DELETE SET NULL;
 
+-- Venues and their locations.
 CREATE TABLE IF NOT EXISTS venues (
   id          SERIAL PRIMARY KEY,
   external_id TEXT UNIQUE,
@@ -25,6 +26,7 @@ CREATE TABLE IF NOT EXISTS venues (
 
 CREATE INDEX IF NOT EXISTS venues_location_gix ON venues USING GIST (location);
 
+-- Events. search_vector powers keyword search.
 CREATE TABLE IF NOT EXISTS events (
   id            SERIAL PRIMARY KEY,
   external_id   TEXT UNIQUE,
@@ -49,9 +51,10 @@ CREATE INDEX IF NOT EXISTS events_search_gin ON events USING GIN (search_vector)
 CREATE INDEX IF NOT EXISTS events_starts_at_idx ON events (starts_at);
 CREATE INDEX IF NOT EXISTS events_venue_idx ON events (venue_id);
 
--- Events used to have a single category_id; they now have any number of categories.
+-- Events used to have a single category; they now use event_categories.
 ALTER TABLE events DROP COLUMN IF EXISTS category_id;
 
+-- Which categories each event has.
 CREATE TABLE IF NOT EXISTS event_categories (
   event_id    INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
@@ -60,7 +63,7 @@ CREATE TABLE IF NOT EXISTS event_categories (
 
 CREATE INDEX IF NOT EXISTS event_categories_category_idx ON event_categories (category_id);
 
--- Users sign in with Auth0; auth0_sub is Auth0's stable user id (e.g. "google-oauth2|1234").
+-- Users who signed in with Auth0. auth0_sub is Auth0's user ID.
 CREATE TABLE IF NOT EXISTS users (
   id           SERIAL PRIMARY KEY,
   auth0_sub    TEXT NOT NULL UNIQUE,
@@ -71,10 +74,10 @@ CREATE TABLE IF NOT EXISTS users (
   last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Secret used in each user's subscribable calendar feed URL (/api/calendar/<token>.ics).
+-- Secret token in each user's calendar feed URL.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS calendar_token TEXT UNIQUE;
 
--- Events a user has saved. Rows go away with the event when ingest deletes past events.
+-- Saved events. Rows are deleted with the event once it is over.
 CREATE TABLE IF NOT EXISTS user_favorites (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,

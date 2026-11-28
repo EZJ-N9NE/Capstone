@@ -1,5 +1,8 @@
+/** Validation for query-string parameters. */
+
 import { HttpError } from './errorHandler.js';
 
+/** Parses an optional number and checks it is within range. */
 function toNumber(value, name, { min, max } = {}) {
   if (value === undefined || value === '') return undefined;
   const n = Number(value);
@@ -9,6 +12,7 @@ function toNumber(value, name, { min, max } = {}) {
   return n;
 }
 
+/** Parses an optional date into an ISO string. */
 function toDate(value, name) {
   if (value === undefined || value === '') return undefined;
   const d = new Date(value);
@@ -16,7 +20,7 @@ function toDate(value, name) {
   return d.toISOString();
 }
 
-// Parses and validates the event search query string into req.search.
+/** Validates search parameters and stores the cleaned values on req.search. */
 export function validateEventSearch(req, res, next) {
   try {
     const q = req.query;

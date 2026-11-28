@@ -1,6 +1,4 @@
-# Render Blueprint for HappnHub
-# Creates: a Postgres database, the Express API, the React static site, and a daily event-ingest cron job.
-# Docs: https://render.com/docs/blueprint-spec
+# Render deployment: database, API, React site and daily event ingest.
 
 databases:
   - name: happnhub-db
@@ -35,15 +33,15 @@ services:
       - key: AUTH0_AUDIENCE
         value: https://happnhub-api
 
-  # Daily SeatGeek ingest for every city in server/src/scripts/cities.js (~15-20 min per run).
-  # Cron jobs are billed per minute of run time on Render (no free plan).
+  # Daily SeatGeek ingest. Render cron jobs have no free plan.
   - type: cron
     name: happnhub-ingest
     runtime: node
     plan: starter
     region: oregon
     rootDir: server
-    schedule: "0 10 * * *" # 10:00 UTC = 3-4 AM in Utah
+    # 10:00 UTC, early morning in Utah
+    schedule: "0 10 * * *"
     buildCommand: npm ci
     startCommand: npm run ingest
     envVars:
@@ -54,7 +52,7 @@ services:
       - key: SEATGEEK_CLIENT_ID
         sync: false
 
-  # React + Vite frontend (client/)
+  # React site (client/)
   - type: web
     name: happnhub-web
     runtime: static
@@ -64,7 +62,7 @@ services:
     envVars:
       - key: VITE_MAPBOX_TOKEN
         sync: false
-      # Auth0 SPA settings (public values, baked into the build)
+      # Auth0 values are public and built into the client.
       - key: VITE_AUTH0_DOMAIN
         value: dev-g04rr3btg02uz3dp.us.auth0.com
       - key: VITE_AUTH0_CLIENT_ID
@@ -72,12 +70,11 @@ services:
       - key: VITE_AUTH0_AUDIENCE
         value: https://happnhub-api
     routes:
-      # Forward API calls to the Express service so the client can keep using /api/...
-      # If Render gives the API a different URL (e.g. happnhub-api-xxxx.onrender.com), update this.
+      # Forward /api calls to the API service.
       - type: rewrite
         source: /api/*
         destination: https://happnhub-api.onrender.com/api/*
-      # Single-page app fallback
+      # Send every other path to the React app.
       - type: rewrite
         source: /*
         destination: /index.html

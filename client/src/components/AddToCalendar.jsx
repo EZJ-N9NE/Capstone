@@ -1,8 +1,7 @@
 import { eventIcsUrl } from '../api/client.js';
 import { googleCalendarUrl } from '../format.js';
 
-// "Add to calendar" links: a Google Calendar pre-filled form, and an .ics file that
-// Apple Calendar, Outlook and most other calendar apps open directly.
+/** Google Calendar link and .ics download for one event. */
 export default function AddToCalendar({ event }) {
   const google = googleCalendarUrl(event);
   if (!google) return null;

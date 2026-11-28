@@ -1,5 +1,5 @@
-// Metro areas the ingest script pulls events for. Overlapping circles are fine:
-// events and venues are upserted by external ID, so duplicates collapse.
+/** Metro areas the ingest script pulls events for. Overlap is fine: events are matched by ID. */
+
 export const CITIES = [
   { slug: 'slc', name: 'Salt Lake City, UT', lat: 40.7608, lng: -111.891, radiusKm: 50 },
   { slug: 'abq', name: 'Albuquerque, NM', lat: 35.0844, lng: -106.6504, radiusKm: 40 },

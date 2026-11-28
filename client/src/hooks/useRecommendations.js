@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getRecommendations } from '../api/client.js';
 
-// Fetches "For You" events near the search location. Refetches when the location,
-// radius or the user's saved events change (`version`).
+/** Fetches For You events. Refetches when the location, radius or saved events change. */
 export function useRecommendations({ lat, lng, radius, enabled, version }) {
   const [state, setState] = useState({ events: [], meta: null, loading: false, error: null });
 

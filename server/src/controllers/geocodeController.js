@@ -1,6 +1,6 @@
 import { HttpError } from '../middleware/errorHandler.js';
 
-// Forward-geocodes a place name using Mapbox so the client can search by location text.
+/** GET /api/geocode?q=. Looks up a place name with Mapbox and returns up to 5 matches. */
 export async function geocode(req, res, next) {
   try {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';

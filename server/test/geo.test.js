@@ -1,5 +1,5 @@
-// PostGIS distance and radius tests. Requires the database to be running (docker compose up -d).
-// Each test runs inside a transaction that is rolled back, so no data is left behind.
+/** PostGIS distance and radius-search tests. Needs the local database; each test is rolled back. */
+
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { pool } from '../src/db.js';
@@ -16,6 +16,7 @@ after(async () => {
   await pool.end();
 });
 
+/** Runs fn inside a transaction that is always rolled back. */
 async function inRollback(fn) {
   await client.query('BEGIN');
   try {
@@ -25,6 +26,7 @@ async function inRollback(fn) {
   }
 }
 
+/** Inserts a venue at (lng, lat) with one event. */
 async function insertVenueWithEvent(name, lng, lat) {
   const { rows } = await client.query(
     `INSERT INTO venues (external_id, name, location)
@@ -37,6 +39,7 @@ async function insertVenueWithEvent(name, lng, lat) {
   );
 }
 
+/** Default search parameters for buildSearchQuery. */
 function search(overrides) {
   return { radiusKm: 25, limit: 200, offset: 0, ...overrides };
 }
@@ -66,11 +69,10 @@ test('points are stored as (longitude, latitude)', async () => {
 
 test('radius search only returns venues inside the radius', async () => {
   await inRollback(async () => {
-    // Origin is on the equator, far from any seed data.
     const origin = { lng: 10, lat: 0 };
-    await insertVenueWithEvent('near', 10, 0.05); // ~5.5 km north
-    await insertVenueWithEvent('mid', 10, 0.15); // ~16.6 km north
-    await insertVenueWithEvent('far', 10, 0.5); // ~55 km north
+    await insertVenueWithEvent('near', 10, 0.05);
+    await insertVenueWithEvent('mid', 10, 0.15);
+    await insertVenueWithEvent('far', 10, 0.5);
 
     const { text, params } = buildSearchQuery(search({ ...origin, radiusKm: 20 }));
     const { rows } = await client.query(text, params);

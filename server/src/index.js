@@ -1,3 +1,5 @@
+/** API server entry point. Applies the database schema, then starts listening. */
+
 import 'dotenv/config';
 import { createApp } from './app.js';
 import { ensureSchema } from './db.js';

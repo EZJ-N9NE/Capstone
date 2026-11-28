@@ -1,21 +1,26 @@
-// Pulls upcoming SeatGeek events for a set of metro areas, upserts them into PostgreSQL,
-// then deletes events that have already happened.
-//
-// Usage:
-//   npm run ingest                                  # every city in cities.js
-//   npm run ingest -- --cities slc,abq              # just these cities
-//   npm run ingest -- --lat 40.76 --lng -111.89 --radius 50   # one custom point
-//   npm run ingest -- --days 90                     # only events in the next 90 days (default 365)
+/**
+ * Loads upcoming SeatGeek events into the database, then deletes past events.
+ *
+ * Usage (from server/):
+ *   npm run ingest                                         every city in cities.js
+ *   npm run ingest -- --cities slc,abq                     specific cities
+ *   npm run ingest -- --lat 40.76 --lng -111.89 --radius 50   one custom point
+ *   npm run ingest -- --days 90                            next 90 days only (default 365)
+ */
+
 import 'dotenv/config';
 import { pool, ensureSchema } from '../db.js';
 import { ALL_CATEGORIES } from '../categories.js';
 import { fetchEventsPage, MAX_PAGE_SIZE, MAX_RESULTS_PER_QUERY } from '../services/seatgeek.js';
 import { CITIES } from './cities.js';
 
-const REQUEST_DELAY_MS = 250; // be polite to the SeatGeek API
-const MIN_WINDOW_MS = 60 * 60 * 1000; // never split a date window below one hour
+// Pause between SeatGeek requests.
+const REQUEST_DELAY_MS = 250;
+// Never split a date window smaller than one hour.
+const MIN_WINDOW_MS = 60 * 60 * 1000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Reads --cities, --lat/--lng/--radius and --days from the command line. */
 function parseArgs(argv) {
   const raw = {};
   for (let i = 0; i < argv.length; i += 2) raw[argv[i]?.replace(/^--/, '')] = argv[i + 1];
@@ -41,8 +46,7 @@ function parseArgs(argv) {
   return { days, areas: CITIES.filter((c) => slugs.includes(c.slug)) };
 }
 
-// Makes the categories table match CATEGORY_TREE and returns a name -> id map.
-// Categories that are no longer in the tree (and their event tags) are deleted.
+/** Makes the categories table match categories.js. Returns a name -> id map. */
 async function syncCategories() {
   const ids = new Map();
   for (const c of ALL_CATEGORIES) {
@@ -59,6 +63,7 @@ async function syncCategories() {
   return ids;
 }
 
+/** Inserts or updates a venue by external ID. Returns its id. */
 async function upsertVenue(client, v) {
   const { rows } = await client.query(
     `INSERT INTO venues (external_id, name, address, city, state, postal_code, location)
@@ -72,6 +77,7 @@ async function upsertVenue(client, v) {
   return rows[0].id;
 }
 
+/** Inserts or updates an event by external ID and replaces its categories. */
 async function upsertEvent(client, e, venueId, categoryIds) {
   const { rows } = await client.query(
     `INSERT INTO events (external_id, name, description, url, image_url, starts_at,
@@ -98,6 +104,7 @@ async function upsertEvent(client, e, venueId, categoryIds) {
   );
 }
 
+/** Saves a page of events in one transaction. */
 async function saveEvents(events, categoryIds) {
   if (!events.length) return 0;
   const client = await pool.connect();
@@ -118,8 +125,10 @@ async function saveEvents(events, categoryIds) {
   }
 }
 
-// Ingests every event in [from, to) for one area. If SeatGeek reports more events than a
-// single query can page through, the window is split in half and each half is ingested.
+/**
+ * Ingests every event in [from, to) for one area.
+ * If there are more than one query can return, splits the window in half.
+ */
 async function ingestWindow(area, from, to, categoryIds) {
   const query = { lat: area.lat, lng: area.lng, radiusKm: area.radiusKm, from, to };
   const first = await fetchEventsPage({ ...query, page: 0 });
@@ -140,7 +149,7 @@ async function ingestWindow(area, from, to, categoryIds) {
   return saved;
 }
 
-// Removes events that ended more than a day ago, and venues left with no events.
+/** Deletes events that started over a day ago, and venues with no events left. */
 async function deletePastEvents() {
   const events = await pool.query(`DELETE FROM events WHERE starts_at < now() - interval '1 day'`);
   const venues = await pool.query(
@@ -149,6 +158,7 @@ async function deletePastEvents() {
   return { events: events.rowCount, venues: venues.rowCount };
 }
 
+/** Ingests every requested area, then cleans up past events. */
 async function main() {
   if (!process.env.SEATGEEK_CLIENT_ID) {
     throw new Error('SEATGEEK_CLIENT_ID is not set. Add it to server/.env locally, or to the service\'s Environment settings on Render.');
